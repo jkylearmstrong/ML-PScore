@@ -13,8 +13,8 @@
 #'     If set to \code{"true"}, enables fast test mode. Defaults to \code{""}.}
 #'   \item{\code{MLPSCORE_VALUE_COL}}{Environment variable defining the active value column
 #'     for reading Excel simulation parameters.}
-#'   \item{\code{MLPSCORE_NO_CREW}}{Environment variable to disable the parallel `{crew}` controller.
-#'     If set to \code{"1"} or any non-empty string, `{targets}` will run sequentially
+#'   \item{\code{MLPSCORE_NO_CREW}}{Environment variable to disable the parallel \pkg{crew} controller.
+#'     If set to \code{"1"} or any non-empty string, \pkg{targets} will run sequentially
 #'     instead of spawning background parallel processes, bypassing potential socket issues on Windows.}
 #' }
 #'
