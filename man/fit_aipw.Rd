@@ -20,7 +20,10 @@ fit_aipw(
 \arguments{
 \item{data}{data frame with PS, weights, and outcomes}
 
-\item{ps_col}{name of PS column}
+\item{ps_col}{name of PS column. The scores must be the probability of being
+in the second level of the treatment factor, as returned by
+\code{estimate_ps_and_weights(ps_target = "treatment")}. Scores estimated
+with \code{ps_target = "compliance"} are rejected.}
 
 \item{var_map}{variable mapping}
 

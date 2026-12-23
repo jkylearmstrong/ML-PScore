@@ -27,7 +27,10 @@ whereas \code{"mean"} uses the mean absolute SMD.}
 Either \code{"pooled"} (default), \code{"treated"}, or \code{"control"}.}
 }
 \value{
-A list containing SMD table, ESS table, and overlap data.
+A list containing SMD table, ESS table, and overlap data. The
+  \code{Compliant} column of the overlap data holds the values of
+  \code{group_col}, which is the treatment column when the scores were
+  estimated with \code{ps_target = "treatment"}.
 }
 \description{
 Calculates Standardized Mean Differences (SMD), Effective Sample Size (ESS),

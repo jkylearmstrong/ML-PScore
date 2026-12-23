@@ -72,7 +72,8 @@ fit_xgb_fold <- function(fold_train, fold_test, ps_recipe, ps_outcome_col, xgb_c
                 early_stopping_rounds = 10, verbose = FALSE
             )
         }
-        best_nrounds <- cv_res$early_stop$best_iteration
+        # xgboost < 3 stores best_iteration at the top level
+        best_nrounds <- cv_res$early_stop$best_iteration %||% cv_res$best_iteration
         if (is.null(best_nrounds) || length(best_nrounds) == 0 || best_nrounds < 1) {
             best_nrounds <- if (test_mode) 2L else 50L
         }
@@ -331,6 +332,15 @@ fit_ps_models_crossfit <- function(fit_dat, ps_outcome_col, ps_vars, ps_recipe, 
 
     if (any(vapply(list(ps_glm_vec, ps_baseline_vec, ps_gbm_vec, ps_xgb_vec, ps_rf_vec, ps_twang_vec), anyNA, logical(1)))) {
         p_mean <- mean(as.numeric(as.character(fit_dat[[ps_outcome_col]])), na.rm = TRUE)
+        n_missing <- sum(!stats::complete.cases(
+            ps_glm_vec, ps_baseline_vec, ps_gbm_vec, ps_xgb_vec, ps_rf_vec, ps_twang_vec
+        ))
+        rlang::warn(c(
+            sprintf("Propensity scores could not be estimated for %d of %d rows; the overall mean (%.3f) is used instead.",
+                    n_missing, nrow(fit_dat), p_mean),
+            x = "Those rows are not adjusted for covariates, so estimates that use these scores may be biased.",
+            i = "Check the covariates in var_map for missing values, and see any warnings about failed folds."
+        ))
         ps_vecs <- list(
             ps_glm = ps_glm_vec,
             ps_baseline = ps_baseline_vec,
@@ -395,6 +405,21 @@ fit_ps_models_crossfit <- function(fit_dat, ps_outcome_col, ps_vars, ps_recipe, 
 #' @param low_threshold Deprecated optional override for \code{control$low_threshold}.
 #' @param high_threshold Deprecated optional override for \code{control$high_threshold}.
 #' @param known_allocation Deprecated optional override for \code{control$known_allocation}.
+#' @param compliance_visits Optional vector of visits used to decide whether a
+#'   patient is adherent when \code{level = "pt"}. If not supplied, uses every
+#'   visit except the first, the same rule as
+#'   \code{\link{get_comparison_populations}}. Patients with no adherence data in
+#'   these visits count as non-adherent.
+#'
+#' @details With \code{level = "pt"}, the \code{Compliant} column in the output
+#'   holds the patient-level indicator that the propensity scores model, repeated
+#'   on each of the patient's rows. With \code{level = "obs"} it is the
+#'   visit-level column supplied in \code{dat}, which should equal
+#'   \code{Adherence >= compliance_threshold}.
+#'
+#'   With \code{ps_target = "treatment"}, the scores are the probability of the
+#'   second level of the treatment factor. The weights balance the arms in the
+#'   full cohort and do not correct for selection into adherence.
 #'
 #' @return Augmented data frame with propensity scores and weights
 #' @examples
@@ -409,9 +434,9 @@ fit_ps_models_crossfit <- function(fit_dat, ps_outcome_col, ps_vars, ps_recipe, 
 #'   ConcurrentMedication = rbinom(20, 1, 0.3),
 #'   SymptomScore = rnorm(20, 10, 3),
 #'   Adherence = runif(20, 0.4, 1),
-#'   Compliant = factor(rbinom(20, 1, 0.6), levels = c(0, 1)),
 #'   Outcome = rnorm(20, 10, 2)
 #' )
+#' dat$Compliant <- factor(as.integer(dat$Adherence >= 0.8), levels = c(0, 1))
 #' weighted <- estimate_ps_and_weights(dat, level = "obs", seed = 3)
 #' head(weighted)
 #'
@@ -446,7 +471,7 @@ fit_ps_models_crossfit <- function(fit_dat, ps_outcome_col, ps_vars, ps_recipe, 
 estimate_ps_and_weights <- function(dat, level = c("obs", "pt"), stabilize = TRUE, var_map = default_var_map(), compliance_threshold = 0.8, seed = 12345, ps_target = c("compliance", "completer", "treatment"), control = NULL,
                                     n_folds = NULL, ps_clip_bounds = NULL,
                                     trees_xgb = NULL, trees_rf = NULL, trees_gbm = NULL, nrounds_cv = NULL, trees_twang = NULL, low_threshold = 0.05, high_threshold = 0.95,
-                                    known_allocation = NULL) {
+                                    known_allocation = NULL, compliance_visits = NULL) {
     var_map <- validate_var_map(var_map)
     level <- match.arg(level)
     ps_target <- resolve_ps_target(ps_target)
@@ -490,6 +515,14 @@ estimate_ps_and_weights <- function(dat, level = c("obs", "pt"), stabilize = TRU
              ". Please rename these columns before calling this function.")
     }
 
+    ps_methods <- c("glm", "baseline", "gbm", "xgb", "rf", "twang", "oracle")
+
+    if (level == "pt" && var_map$visit %in% names(dat)) {
+        compliance_visits <- compliance_visits %||% default_compliance_visits(dat[[var_map$visit]])
+    } else {
+        compliance_visits <- NULL
+    }
+
     run_estimate <- function() {
         outcome_type_label <- attr(dat, "outcome_type") %||% if (isTRUE(infer_outcome_type(dat, var_map))) "binary" else "continuous"
         compliant_col <- var_map[["compliant"]] %||% "Compliant"
@@ -527,6 +560,11 @@ estimate_ps_and_weights <- function(dat, level = c("obs", "pt"), stabilize = TRU
             factor(out, levels = c(0, 1))
         }
 
+        # Scores from an earlier run would clash with the new columns
+        dat <- dat %>% dplyr::select(-dplyr::any_of(c(
+            paste0("ps_", ps_methods), paste0("w_", ps_methods), "p_marg", ".co_fold"
+        )))
+
         dat[[compliant_col]] <- coerce_binary01(dat[[compliant_col]], paste0("Compliance column '", compliant_col, "'"))
         dat[[var_map$treatment]] <- factor(dat[[var_map$treatment]])
         if ("GenderRef" %in% names(dat)) {
@@ -549,11 +587,20 @@ estimate_ps_and_weights <- function(dat, level = c("obs", "pt"), stabilize = TRU
             train_dat <- ordered_dat %>%
                 dplyr::group_by(!!rlang::sym(var_map$id)) %>%
                 dplyr::summarize(
-                    !!rlang::sym(compliant_col) := as.factor(as.integer(mean(as.numeric(as.character(!!rlang::sym(var_map$adherence))), na.rm = TRUE) > compliance_threshold)),
                     !!rlang::sym(var_map$treatment) := dplyr::first(!!rlang::sym(var_map$treatment)),
                     dplyr::across(dplyr::all_of(matching_feats_pt), ~ dplyr::first(.x)),
                     .groups = "drop"
                 )
+            pt_adherence <- summarize_patient_adherence(dat, var_map, compliance_visits)
+            adherent_ids <- pt_adherence[[var_map$id]][which(pt_adherence$AvgAdherence >= compliance_threshold)]
+            train_dat[[compliant_col]] <- factor(
+                as.integer(train_dat[[var_map$id]] %in% adherent_ids),
+                levels = c(0, 1)
+            )
+            dat[[compliant_col]] <- factor(
+                as.integer(dat[[var_map$id]] %in% adherent_ids),
+                levels = c(0, 1)
+            )
         } else {
             if (!(var_map$visit %in% names(dat))) {
                 stop(sprintf("Column '%s' (var_map$visit) not found in data. Required for obs-level weighting.", var_map$visit))
@@ -562,18 +609,16 @@ estimate_ps_and_weights <- function(dat, level = c("obs", "pt"), stabilize = TRU
         }
 
         if (ps_target == "treatment") {
-            trt_vals <- as.character(dat[[var_map$treatment]])
-            trt_levels_all <- sort(unique(trt_vals[!is.na(trt_vals)]))
+            trt_levels_all <- levels(dat[[var_map$treatment]])
             if (length(trt_levels_all) != 2) {
                 stop(sprintf(
                     "ps_target='treatment' requires exactly 2 treatment levels; found %d (%s). Use ps_target='compliance' for multi-arm trials.",
                     length(trt_levels_all), paste(trt_levels_all, collapse = ", ")
                 ))
             }
-            trt_ref <- trt_levels_all[1]
             ps_outcome_col <- "..mlpscore_trt_binary"
             train_dat[[ps_outcome_col]] <- factor(
-                as.integer(as.character(train_dat[[var_map$treatment]]) != trt_ref),
+                treatment_indicator(train_dat[[var_map$treatment]]),
                 levels = c(0, 1)
             )
         } else {
@@ -613,6 +658,7 @@ estimate_ps_and_weights <- function(dat, level = c("obs", "pt"), stabilize = TRU
                 degenerate_compliance = (ps_target == "compliance"),
                 true_effects = attr(dat, "true_effects"),
                 compliance_threshold = compliance_threshold,
+                compliance_visits = compliance_visits,
                 source_call = match.call()
             ))
         }
@@ -791,6 +837,7 @@ estimate_ps_and_weights <- function(dat, level = c("obs", "pt"), stabilize = TRU
             clipping_info = clipping_info,
             tuning_info = tuning_info,
             compliance_threshold = compliance_threshold,
+            compliance_visits = compliance_visits,
             source_call = match.call()
         ))
     }

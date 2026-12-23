@@ -17,7 +17,7 @@ utils::globalVariables(c(
     "Treatment_Arm", "adherence_intercept", "age", "fold", "id",
     "adherence_trial", "rho_uv", "visit_month",
     "ps_glm_w", "ps_baseline_w", "ps_gbm_w", "ps_xgb_w", "ps_rf_w", "ps_twang_w",
-    "crit"
+    "crit", "truth", ".pred_0", ".pred_1"
 ))
 
 #' Validate a variable map structure
@@ -284,6 +284,38 @@ validate_input <- function(x, name, expected_class, null_ok = FALSE) {
                  class(x)[1]))
   }
   invisible(x)
+}
+
+# Visits that define patient-level adherence: every visit except the first,
+# which is treated as baseline, unless there is only one visit.
+default_compliance_visits <- function(visits) {
+  all_v <- sort(unique(visits))
+  if (length(all_v) > 1) all_v[-1] else all_v
+}
+
+# Mean adherence per patient over the compliance window. The weights and the
+# PP_pt population both use this, so they always agree on who is adherent.
+# `compliance_visits = NULL` averages every row.
+summarize_patient_adherence <- function(data, var_map, compliance_visits = NULL) {
+  adh <- safe_numeric(data[[var_map$adherence]])
+  ids <- data[[var_map$id]]
+  if (!is.null(compliance_visits)) {
+    in_window <- data[[var_map$visit]] %in% compliance_visits
+    adh <- adh[in_window]
+    ids <- ids[in_window]
+  }
+  tibble::tibble(.id = ids, .adh = adh) %>%
+    dplyr::group_by(.data$.id) %>%
+    dplyr::summarize(AvgAdherence = mean(.data$.adh, na.rm = TRUE), .groups = "drop") %>%
+    dplyr::mutate(AvgAdherence = dplyr::if_else(is.nan(.data$AvgAdherence), NA_real_, .data$AvgAdherence)) %>%
+    dplyr::rename(!!rlang::sym(var_map$id) := ".id")
+}
+
+# 0/1 indicator for the second treatment level, the arm whose probability the
+# treatment propensity score models.
+treatment_indicator <- function(x) {
+  x <- factor(x)
+  as.numeric(x == levels(x)[2])
 }
 
 get_weight_cols <- function(df) {

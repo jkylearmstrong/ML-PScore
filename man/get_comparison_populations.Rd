@@ -22,7 +22,8 @@ get_comparison_populations(
 \item{threshold_obs}{Numeric compliance threshold for PP_obs (default 0.8).}
 
 \item{compliance_visits}{Optional numeric vector of visits used for PP_pt compliance check.
-If not supplied, uses all visits except the baseline/first visit.}
+If not supplied, uses the visits recorded by \code{estimate_ps_and_weights}
+or, failing that, all visits except the baseline/first visit.}
 
 \item{obs_compliance_visits}{Optional numeric vector of visits used for PP_obs compliance check.
 If not supplied, uses all visits in the data.}

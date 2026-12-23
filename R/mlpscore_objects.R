@@ -238,6 +238,7 @@ resolve_ps_control <- function(control = NULL,
 #' @param trim_info list or NULL
 #' @param compliance_threshold numeric or NULL
 #' @param source_call call or NULL
+#' @param compliance_visits visits used for patient-level adherence, or NULL
 #' @return An `mlpscore_result` object
 #' @export
 new_mlpscore_result <- function(x,
@@ -254,7 +255,8 @@ new_mlpscore_result <- function(x,
                                 tuning_info = NULL,
                                 trim_info = NULL,
                                 compliance_threshold = NULL,
-                                source_call = NULL) {
+                                source_call = NULL,
+                                compliance_visits = NULL) {
     x <- as.data.frame(x)
     attr(x, "outcome_type") <- outcome_type
     attr(x, "weighting_level") <- weighting_level
@@ -270,6 +272,7 @@ new_mlpscore_result <- function(x,
     attr(x, "trim_info") <- trim_info
     attr(x, "compliance_threshold") <- compliance_threshold
     attr(x, "source_call") <- source_call
+    attr(x, "compliance_visits") <- compliance_visits
     class(x) <- unique(c("mlpscore_result", class(x)))
     validate_mlpscore_result(x)
     x
@@ -317,7 +320,7 @@ strip_mlpscore_derived_cols <- function(data) {
         grep("^ps_", names(data), value = TRUE),
         grep("^w_", names(data), value = TRUE),
         grep("^\\.\\.?mlpscore_", names(data), value = TRUE),
-        "p_marg"
+        "p_marg", ".co_fold"
     )
     data[, setdiff(names(data), unique(drop_cols)), drop = FALSE]
 }

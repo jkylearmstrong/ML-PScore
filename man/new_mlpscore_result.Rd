@@ -19,7 +19,8 @@ new_mlpscore_result(
   tuning_info = NULL,
   trim_info = NULL,
   compliance_threshold = NULL,
-  source_call = NULL
+  source_call = NULL,
+  compliance_visits = NULL
 )
 }
 \arguments{
@@ -52,6 +53,8 @@ new_mlpscore_result(
 \item{compliance_threshold}{numeric or NULL}
 
 \item{source_call}{call or NULL}
+
+\item{compliance_visits}{visits used for patient-level adherence, or NULL}
 }
 \value{
 An `mlpscore_result` object

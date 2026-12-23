@@ -65,7 +65,7 @@ We estimate the propensity scores (probabilities of being compliant/completer) u
 - XGBoost (via `xgboost`)
 - Generalized Boosted Models (via `twang`)
 
-The model can be fit at the patient level (`level = "pt"`) or the individual observation level (`level = "obs"`).
+The model can be fit at the patient level (`level = "pt"`) or the individual observation level (`level = "obs"`). At the patient level, a patient is adherent when their mean adherence after the first visit is at or above the threshold, and the returned `Compliant` column holds that patient-level value.
 
 ```{r estimate-weights}
 weighted_data <- estimate_ps_and_weights(
@@ -110,7 +110,7 @@ For weighted models, `MLPScore` fits marginal longitudinal models using `survey:
 
 Users should be aware of key statistical properties when interpreting results from this package:
 1. **PP_obs Weighting Limitation**: The Per-Protocol observation-level (`PP_obs`) weighting is *cross-sectional (per-visit)* rather than a cumulative Inverse Probability of Censoring Weighting (IPCW). It corrects for selection into compliance at each visit independently on its own margin, assuming no unmeasured time-varying confounding, but does not accumulate compliance histories over time.
-2. **Parametric AIPW (AIPW-lite)**: The AIPW estimator implemented via `fit_aipw()` is a parametric doubly robust estimator without sample splitting or cross-fitting on the outcome model. It is suitable for low-dimensional parametric outcome models but should not be used with flexible or high-dimensional machine learning outcome regressions without sample splitting.
+2. **AIPW needs treatment scores**: `fit_aipw()` is doubly robust and cross-fits a linear or logistic outcome model. It needs the probability of treatment, so estimate the scores with `ps_target = "treatment"` (two arms only). It stops with an error if given adherence scores. It estimates the treatment effect in the full intent-to-treat cohort, not in the adherent subset.
 3. **Fixed-Weights SEs**: Standard errors computed for propensity-score weighted estimators treat the estimated weights as fixed and known. In small samples or under model misspecification, this may slightly understate or overstate outcome variance.
 
 
@@ -215,7 +215,7 @@ The package supports two propensity score targets, controlled by the `ps_target`
 
 - **`"completer"` (default)**: Models P(Compliant = 1 | Treatment, Covariates). This is the propensity for adherence completion, adjusted for treatment and baseline covariates. Weights correct for selection bias into compliance.
 
-- **`"treatment"`**: Models P(Treatment = 1 | Covariates), the standard IPTW propensity score that requires exactly 2 treatment levels. Weights correct for imbalance in baseline covariates between treatment arms.
+- **`"treatment"`**: Models P(Treatment = 1 | Covariates), the standard IPTW propensity score that requires exactly 2 treatment levels. Weights correct for imbalance in baseline covariates between treatment arms in the full cohort. They do not correct for selection into adherence, so `PS_*` rows, which are fitted on adherent patients or visits, can still be biased by it. These are the scores that `fit_aipw()` needs.
 
 ```{r ps-target-compare, eval=FALSE}
 # --- Completer PS ---

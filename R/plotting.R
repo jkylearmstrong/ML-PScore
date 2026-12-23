@@ -249,7 +249,7 @@ plot_ps_diagnostics <- function(diagnostics, type = c("love", "overlap", "ess"))
             facet_wrap(~Method, scales = "free_y") +
             scale_fill_okabe_ito() +
             theme_minimal() +
-            labs(title = "Propensity Score Overlap by Method", fill = "Compliant", x = "Propensity Score")
+            labs(title = "Propensity Score Overlap by Method", fill = overlap_group_label(diagnostics), x = "Propensity Score")
             
         if (nrow(diagnostics$Overlap %>% dplyr::filter(!Method %in% const_methods)) > 0) {
             p <- p + geom_density(data = diagnostics$Overlap %>% dplyr::filter(!Method %in% const_methods), alpha = 0.5)
@@ -265,7 +265,8 @@ plot_ps_diagnostics <- function(diagnostics, type = c("love", "overlap", "ess"))
                 dplyr::distinct(Method, Compliant, PS)
             p <- p + geom_vline(data = const_summary,
                                 aes(xintercept = PS, linetype = factor(Compliant)),
-                                color = "black", linewidth = 1)
+                                color = "black", linewidth = 1) +
+                labs(linetype = overlap_group_label(diagnostics))
         }
         return(p)
     } else if (type == "ess") {
@@ -280,6 +281,11 @@ plot_ps_diagnostics <- function(diagnostics, type = c("love", "overlap", "ess"))
             theme_minimal() +
             labs(title = "Effective Sample Size (ESS) by Method")
     }
+}
+
+# Legend title for the groups in diagnostics$Overlap
+overlap_group_label <- function(diagnostics) {
+    attr(diagnostics$Overlap, "group_label") %||% "Compliant"
 }
 
 #' Plot PS model calibration
@@ -786,7 +792,7 @@ plot.mlpscore_result <- function(x, type = c("love", "overlap", "ess"), var_map 
     out <- NextMethod("[")
     if (is.data.frame(out)) {
         class(out) <- c("mlpscore_result", class(out))
-        for (a in c("outcome_type", "true_effects", "weighting_level", "positivity_check", "degenerate_compliance", "clipping_info", "tuning_info", "trim_info", "ps_target", "estimand_label", "var_map", "ps_control", "compliance_threshold", "source_call")) {
+        for (a in c("outcome_type", "true_effects", "weighting_level", "positivity_check", "degenerate_compliance", "clipping_info", "tuning_info", "trim_info", "ps_target", "estimand_label", "var_map", "ps_control", "compliance_threshold", "compliance_visits", "source_call")) {
             if (!is.null(attrs[[a]])) {
                 attr(out, a) <- attrs[[a]]
             }
@@ -881,7 +887,7 @@ plot_overlap <- function(diagnostics, method = NULL) {
         ggplot2::labs(
             x = "Propensity Score",
             y = "Count",
-            fill = "Group",
+            fill = overlap_group_label(diagnostics),
             title = "Propensity Score Distribution Overlap"
         ) +
         scale_fill_okabe_ito() +

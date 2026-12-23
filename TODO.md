@@ -31,9 +31,9 @@ feedback, richer interactions) land in pslongSim; MLPScore only needs:
 ## Dependencies
 
 - [x] **Strict 1-way separation from pslongSim**: Removed `pslongSim` from `Suggests` and `Remotes` in `DESCRIPTION` to maintain zero dependency.
-- [ ] **Audit remaining 31 Imports**: candidates for further demotion include
-      `furrr`/`future`/`progressr`/`parallelly` (only needed for parallel cross-fitting —
-      could be conditional) and `readr`/`forcats` (verify actual usage).
+- [ ] **Audit remaining Imports**: candidates for further demotion include
+      `furrr`/`future` (only needed for parallel cross-fitting — could be conditional).
+      `progressr`, `parallelly`, `readr`, `forcats`, and `stringr` were unused and are gone.
 - [x] **`xgboost (>= 2.0.0)` pin is aggressive** — relaxed to `>= 1.7.0` to widen installability.
 
 ## Future structure

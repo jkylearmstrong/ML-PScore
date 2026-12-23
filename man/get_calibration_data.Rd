@@ -21,7 +21,9 @@ get_calibration_data(
 \item{var_map}{list, a mapping of database columns (defaults to default_var_map())}
 }
 \value{
-A data frame with predicted vs observed rates
+A data frame with predicted vs observed rates. The observed rate is
+  the share of adherent rows or, when the scores were estimated with
+  \code{ps_target = "treatment"}, the share of rows in the second treatment arm.
 }
 \description{
 Generate calibration data for PS models

@@ -55,7 +55,8 @@ adjustment for multiplicity across cutoffs and estimators. Defaults to FALSE.}
 \item{adjust_method}{character, method for multiplicity adjustment (passed to
 \code{p.adjust}). Defaults to \code{"holm"}.}
 
-\item{estimate_aipw}{logical, whether to estimate AIPW. Defaults to FALSE.}
+\item{estimate_aipw}{logical, whether to estimate AIPW. Requires
+\code{ps_target = "treatment"}. Defaults to FALSE.}
 
 \item{corstr}{character, optional correlation structure for GEE models.}
 

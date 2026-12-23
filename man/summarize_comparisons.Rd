@@ -36,7 +36,10 @@ summarize_comparisons(
 
 \item{fallback_to_model_se}{logical, whether to fall back to naive standard errors if robust SE calculation fails.}
 
-\item{estimate_aipw}{logical, whether to estimate AIPW.}
+\item{estimate_aipw}{logical, whether to estimate AIPW. Requires scores
+estimated with \code{ps_target = "treatment"}. AIPW rows use the full
+intent-to-treat cohort and average over all visits, whatever
+\code{include_interaction} is.}
 
 \item{corstr}{character string, correlation structure for GEE models.}
 
@@ -72,9 +75,9 @@ dat <- data.frame(
   ConcurrentMedication = rbinom(20, 1, 0.3),
   SymptomScore = rnorm(20, 10, 3),
   Adherence = runif(20, 0.4, 1),
-  Compliant = factor(rbinom(20, 1, 0.6), levels = c(0, 1)),
   Outcome = rnorm(20, 10, 2)
 )
+dat$Compliant <- factor(as.integer(dat$Adherence >= 0.8), levels = c(0, 1))
 weighted <- estimate_ps_and_weights(dat, level = "obs", seed = 3)
 pops <- get_comparison_populations(weighted)
 summarize_comparisons(weighted, pops, level = "obs")
