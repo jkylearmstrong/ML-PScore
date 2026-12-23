@@ -93,12 +93,12 @@ knitr::kable(res[res$Method %in% shown, c("Method", "Term", "Estimate", "StdErro
 | ITT              | Treatment_3 |     2.02 |     0.16 |
 | Naive_unweighted | Treatment_2 |     1.04 |     0.19 |
 | Naive_unweighted | Treatment_3 |     2.01 |     0.18 |
-| PS_glm           | Treatment_2 |     1.07 |     0.19 |
-| PS_glm           | Treatment_3 |     2.00 |     0.19 |
-| PS_xgb           | Treatment_2 |     1.05 |     0.19 |
-| PS_xgb           | Treatment_3 |     1.98 |     0.19 |
-| PS_rf            | Treatment_2 |     1.10 |     0.19 |
-| PS_rf            | Treatment_3 |     2.05 |     0.19 |
+| PS_glm           | Treatment_2 |     1.05 |     0.19 |
+| PS_glm           | Treatment_3 |     1.99 |     0.19 |
+| PS_xgb           | Treatment_2 |     1.04 |     0.19 |
+| PS_xgb           | Treatment_3 |     1.99 |     0.19 |
+| PS_rf            | Treatment_2 |     1.01 |     0.19 |
+| PS_rf            | Treatment_3 |     1.99 |     0.19 |
 
 This is one simulated trial, so it shows the workflow and does not rank
 the methods.
@@ -149,8 +149,14 @@ simulation’s naming conventions.
 To run an external dataset through the propensity score analysis, use
 the `var_map` argument:
 
+Your data needs a 0/1 compliance column (named `Compliant` by default)
+that is 1 when the visit’s adherence is at or above the threshold.
+
 ``` r
 library(MLPScore)
+
+# Mark adherent visits
+my_clinical_data$Compliant <- as.integer(my_clinical_data$PillCount >= 0.8)
 
 # 1. Define your variable mapping
 my_var_map <- default_var_map(
@@ -185,12 +191,30 @@ results <- summarize_comparisons(
   pops,
   level = "obs",
   var_map = my_var_map,
-  estimate_aipw = TRUE,
+  include_interaction = FALSE,
   ps_inference = "bootstrap",
   bootstrap_reps = 200
 )
 
 print(results)
+```
+
+The weights above use the probability of *adherence*. The doubly robust
+AIPW estimator needs the probability of *treatment* instead, so estimate
+those scores separately. It works for two-arm trials and estimates the
+treatment effect in the full intent-to-treat cohort:
+
+``` r
+treatment_scores <- estimate_ps_and_weights(
+  my_clinical_data,
+  level = "obs",
+  var_map = my_var_map,
+  ps_target = "treatment",
+  control = ctl
+)
+
+aipw <- fit_aipw(treatment_scores, ps_col = "ps_glm", var_map = my_var_map)
+aipw[c("estimate", "se", "ci")]
 ```
 
 ------------------------------------------------------------------------

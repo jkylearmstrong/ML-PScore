@@ -189,10 +189,13 @@ server <- function(input, output, session) {
       )
       
       incProgress(0.2, detail = "Estimating Propensity Scores...")
-      weighted_data <- estimate_ps_and_weights(dat_sc, level = input$level, var_map = v_map)
+      weighted_data <- estimate_ps_and_weights(dat_sc, level = input$level, var_map = v_map,
+                                               compliance_threshold = input$threshold / 100)
       
       incProgress(0.4, detail = "Constructing Populations...")
-      pops <- get_comparison_populations(weighted_data, var_map = v_map)
+      pops <- get_comparison_populations(weighted_data, var_map = v_map,
+                                         threshold_pt = input$threshold / 100,
+                                         threshold_obs = input$threshold / 100)
       
       incProgress(0.6, detail = "Extracting Treatment Effects...")
       results <- summarize_comparisons(weighted_data, pops, level = input$level, var_map = v_map)
@@ -211,7 +214,7 @@ server <- function(input, output, session) {
     res <- results_data()$results
     
     # Filter to selected models, plus ITT and Naive
-    allowed_methods <- c("ITT", "Naive", input$models)
+    allowed_methods <- c("ITT", "Naive_unweighted", input$models)
     
     res %>%
       dplyr::filter(Method %in% allowed_methods) %>%

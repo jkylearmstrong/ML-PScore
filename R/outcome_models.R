@@ -7,7 +7,8 @@
 #' @param threshold_pt Numeric compliance threshold for PP_pt (default 0.8).
 #' @param threshold_obs Numeric compliance threshold for PP_obs (default 0.8).
 #' @param compliance_visits Optional numeric vector of visits used for PP_pt compliance check.
-#'   If not supplied, uses all visits except the baseline/first visit.
+#'   If not supplied, uses the visits recorded by \code{estimate_ps_and_weights}
+#'   or, failing that, all visits except the baseline/first visit.
 #' @param obs_compliance_visits Optional numeric vector of visits used for PP_obs compliance check.
 #'   If not supplied, uses all visits in the data.
 #' @param renormalize_weights Logical; if \code{TRUE} (default), re-normalizes PS weights within PP populations.
@@ -58,8 +59,8 @@ get_comparison_populations <- function(weighted_data, threshold_pt = 0.8, thresh
     # Task 20: Add estimand caveat attribute for PP_obs
     # Set default compliance visits for patient level: all visits except baseline/visit 1
     if (is.null(compliance_visits)) {
-        all_v <- sort(unique(weighted_data[[var_map$visit]]))
-        compliance_visits <- if (length(all_v) > 1) all_v[-1] else all_v
+        compliance_visits <- attr(weighted_data, "compliance_visits") %||%
+            default_compliance_visits(weighted_data[[var_map$visit]])
     }
 
     pop_itt <- weighted_data
@@ -77,14 +78,8 @@ get_comparison_populations <- function(weighted_data, threshold_pt = 0.8, thresh
     if (all(is.na(adh_vals_pt))) {
       stop("adherence column '", var_map$adherence, "' is entirely NA after coercion to numeric.")
     }
-    weighted_data_pt <- weighted_data
-    weighted_data_pt$.adh_num_internal <- adh_vals_pt
-    pt_adherence <- weighted_data_pt %>%
-      dplyr::filter(!!rlang::sym(var_map$visit) %in% compliance_visits) %>%
-      dplyr::group_by(!!rlang::sym(var_map$id)) %>%
-      dplyr::summarize(AvgAdherence = mean(.data$.adh_num_internal, na.rm = TRUE), .groups = "drop") %>%
-      dplyr::mutate(AvgAdherence = dplyr::if_else(is.nan(AvgAdherence), NA_real_, AvgAdherence),
-                    IsPtCompliant = !is.na(AvgAdherence) & (AvgAdherence >= threshold_pt))
+    pt_adherence <- summarize_patient_adherence(weighted_data, var_map, compliance_visits) %>%
+      dplyr::mutate(IsPtCompliant = !is.na(AvgAdherence) & (AvgAdherence >= threshold_pt))
     n_na_adherence <- sum(is.na(pt_adherence$AvgAdherence))
     if (n_na_adherence > 0) {
       warning(sprintf("PP_pt: %d patients have all-NA adherence in the compliance window and are excluded.",
@@ -108,6 +103,15 @@ get_comparison_populations <- function(weighted_data, threshold_pt = 0.8, thresh
       dplyr::filter(!!rlang::sym(var_map$visit) %in% obs_compliance_visits) %>%
       dplyr::filter(!is.na(.data$.adh_num_internal) & .data$.adh_num_internal >= threshold_obs) %>%
       dplyr::select(-dplyr::any_of(".adh_num_internal"))
+
+    warn_if_weights_mismatch(
+        weighted_data, var_map,
+        adherent = if (identical(attr(weighted_data, "weighting_level"), "pt")) {
+            weighted_data[[var_map$id]] %in% compliant_patients
+        } else {
+            !is.na(adh_vals_obs) & adh_vals_obs >= threshold_obs
+        }
+    )
 
     renorm <- function(df) {
         if (is.null(df) || nrow(df) == 0) return(df)
@@ -163,6 +167,43 @@ get_comparison_populations <- function(weighted_data, threshold_pt = 0.8, thresh
 
     class(res_list) <- c("mlpscore_population", class(res_list))
     res_list
+}
+
+# Adherence weights only suit the population whose membership they model. Warn
+# when the per-protocol population uses another threshold or visit window.
+warn_if_weights_mismatch <- function(weighted_data, var_map, adherent) {
+    if (is.null(attr(weighted_data, "compliance_threshold")) ||
+        !identical(attr(weighted_data, "ps_target"), "compliance") ||
+        !(var_map$compliant %in% names(weighted_data))) {
+        return(invisible(NULL))
+    }
+    modelled <- as.character(weighted_data[[var_map$compliant]]) == "1"
+    n_diff <- sum(modelled != adherent, na.rm = TRUE)
+    if (n_diff > 0) {
+        rlang::warn(c(
+            sprintf("The weights and the per-protocol population disagree on adherence for %d of %d rows.",
+                    n_diff, nrow(weighted_data)),
+            i = paste0(
+                "Use the same adherence threshold and visits in estimate_ps_and_weights() and ",
+                "get_comparison_populations(). For visit-level weights, '", var_map$compliant,
+                "' should be 1 exactly when adherence is at or above the threshold."
+            )
+        ), class = "mlpscore_warning_adherence_mismatch")
+    }
+    invisible(NULL)
+}
+
+# AIPW needs the probability of treatment. Scores for adherence look the same
+# (numbers between 0 and 1) but give a biased estimate.
+check_aipw_ps_target <- function(ps_target) {
+    if (identical(ps_target, "compliance")) {
+        rlang::abort(c(
+            "AIPW needs treatment propensity scores.",
+            x = "These scores were estimated with ps_target = \"compliance\", so they are the probability of adherence.",
+            i = "Re-run estimate_ps_and_weights() with ps_target = \"treatment\" (two arms only), or set estimate_aipw = FALSE."
+        ), class = "mlpscore_error_aipw_ps_target", call = NULL)
+    }
+    invisible(NULL)
 }
 
 #' Fit Outcome Model
@@ -358,7 +399,10 @@ get_model_se <- function(m) {
 #' @param outcome_type character string representing type of outcome ("continuous" or "binary").
 #' @param include_interaction logical, whether to include Treatment * VisitNumber interaction (default TRUE)
 #' @param fallback_to_model_se logical, whether to fall back to naive standard errors if robust SE calculation fails.
-#' @param estimate_aipw logical, whether to estimate AIPW.
+#' @param estimate_aipw logical, whether to estimate AIPW. Requires scores
+#'   estimated with \code{ps_target = "treatment"}. AIPW rows use the full
+#'   intent-to-treat cohort and average over all visits, whatever
+#'   \code{include_interaction} is.
 #' @param corstr character string, correlation structure for GEE models.
 #' @param ps_clip_bounds numeric vector of length 2, bounds to clip propensity scores. Defaults to \code{c(0.01, 0.99)}.
 #' @param ps_inference character string. \code{"analytic"} (default) uses the
@@ -382,9 +426,9 @@ get_model_se <- function(m) {
 #'   ConcurrentMedication = rbinom(20, 1, 0.3),
 #'   SymptomScore = rnorm(20, 10, 3),
 #'   Adherence = runif(20, 0.4, 1),
-#'   Compliant = factor(rbinom(20, 1, 0.6), levels = c(0, 1)),
 #'   Outcome = rnorm(20, 10, 2)
 #' )
+#' dat$Compliant <- factor(as.integer(dat$Adherence >= 0.8), levels = c(0, 1))
 #' weighted <- estimate_ps_and_weights(dat, level = "obs", seed = 3)
 #' pops <- get_comparison_populations(weighted)
 #' summarize_comparisons(weighted, pops, level = "obs")
@@ -402,6 +446,8 @@ summarize_comparisons <- function(weighted_data, populations, level = c("pt", "o
     validate_input(ps_clip_bounds, "ps_clip_bounds", "numeric")
     validate_input(bootstrap_reps, "bootstrap_reps", "numeric")
     validate_input(sandwich_lme4, "sandwich_lme4", "logical")
+
+    if (isTRUE(estimate_aipw)) check_aipw_ps_target(attr(weighted_data, "ps_target"))
 
     is_binary <- infer_outcome_type(weighted_data, var_map, outcome_type)
 
@@ -673,8 +719,8 @@ summarize_comparisons <- function(weighted_data, populations, level = c("pt", "o
                     StdError = aipw_res$se,
                     Statistic = stat_val,
                     StatName = stat_name,
-                    Population = weighted_population,
-                    Estimand = weighted_estimand,
+                    Population = "Intent-to-treat cohort",
+                    Estimand = "average treatment effect (AIPW)",
                     VarianceMethod = "cross-fit EIF",
                     observed_adherence_rate = mean(as.numeric(as.character(weighted_data[[var_map$adherence]])), na.rm = TRUE),
                     ModelClass = outcome_m_class,
@@ -853,7 +899,8 @@ fit_ps_covariate_adjustment <- function(data, ps_col, var_map = default_var_map(
 #'   adjustment for multiplicity across cutoffs and estimators. Defaults to FALSE.
 #' @param adjust_method character, method for multiplicity adjustment (passed to
 #'   \code{p.adjust}). Defaults to \code{"holm"}.
-#' @param estimate_aipw logical, whether to estimate AIPW. Defaults to FALSE.
+#' @param estimate_aipw logical, whether to estimate AIPW. Requires
+#'   \code{ps_target = "treatment"}. Defaults to FALSE.
 #' @param corstr character, optional correlation structure for GEE models.
 #' @param ps_inference character string passed to
 #'   \code{\link{summarize_comparisons}}.
@@ -908,6 +955,7 @@ run_per_protocol_analysis <- function(dat,
     ps_inference <- match.arg(ps_inference)
     var_map <- validate_var_map(var_map)
     control <- resolve_ps_control(control = control, ps_clip_bounds = ps_clip_bounds)
+    if (isTRUE(estimate_aipw)) check_aipw_ps_target(ps_target)
 
     if (!is.numeric(cutoffs) || length(cutoffs) == 0 || any(is.na(cutoffs)) ||
         any(cutoffs <= 0) || any(cutoffs >= 1)) {
@@ -991,6 +1039,9 @@ run_per_protocol_analysis <- function(dat,
                     ifelse(!is.na(res$n_completer) & res$n_completer > 0, res$n_completer - 2, res$n_itt - 2),
                     res$n_unique_patients_completer - 2
                 )
+                # ITT and AIPW use every patient, not only the adherent ones
+                full_cohort <- res$Method == "ITT" | startsWith(res$Method, "AIPW_")
+                df_vec <- ifelse(full_cohort, res$n_unique_patients_itt - 2, df_vec)
                 df_vec <- pmax(1, df_vec)
                 res$p.value <- ifelse(
                     res$StatName == "z-value",
@@ -1048,6 +1099,7 @@ bootstrap_ps_weighted_inference <- function(weighted_data,
     control <- attr(weighted_data, "ps_control") %||% ps_control()
     ps_target <- attr(weighted_data, "ps_target") %||% "compliance"
     compliance_threshold <- attr(weighted_data, "compliance_threshold") %||% 0.8
+    compliance_visits <- attr(weighted_data, "compliance_visits")
 
     resample_boot_data <- function(data) {
         if ((var_map$id %in% names(data)) && anyDuplicated(data[[var_map$id]]) > 0) {
@@ -1076,7 +1128,8 @@ bootstrap_ps_weighted_inference <- function(weighted_data,
                     compliance_threshold = compliance_threshold,
                     seed = draw_seed + 1000L,
                     ps_target = ps_target,
-                    control = control
+                    control = control,
+                    compliance_visits = compliance_visits
                 )
                 pops_boot <- get_comparison_populations(
                     weighted_boot,
@@ -1133,7 +1186,10 @@ bootstrap_ps_weighted_inference <- function(weighted_data,
 #' \emph{not} doubly robust.
 #'
 #' @param data data frame with PS, weights, and outcomes
-#' @param ps_col name of PS column
+#' @param ps_col name of PS column. The scores must be the probability of being
+#'   in the second level of the treatment factor, as returned by
+#'   \code{estimate_ps_and_weights(ps_target = "treatment")}. Scores estimated
+#'   with \code{ps_target = "compliance"} are rejected.
 #' @param var_map variable mapping
 #' @param outcome_model_formula optional formula for outcome model
 #' @param ps_clip_bounds numeric vector of length 2, bounds to clip propensity scores. Defaults to \code{c(0.01, 0.99)}.
@@ -1156,6 +1212,7 @@ fit_aipw <- function(data, ps_col, var_map = default_var_map(), outcome_model_fo
     validate_input(ps_clip_bounds, "ps_clip_bounds", "numeric")
     validate_input(allow_cross_fit_ps, "allow_cross_fit_ps", "logical")
     var_map <- validate_var_map(var_map)
+    check_aipw_ps_target(attr(data, "ps_target"))
     if (is.null(data) || nrow(data) == 0) {
         return(NULL)
     }

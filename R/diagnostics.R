@@ -17,6 +17,12 @@ weighted_variance <- function(x, w) {
     sum(w * (x - m)^2) / denom
 }
 
+# Weighted mean over the rows where both the value and its weight are usable
+weighted_mean_finite <- function(x, w) {
+    keep <- is.finite(x) & is.finite(w)
+    sum(w[keep] * x[keep]) / sum(w[keep])
+}
+
 resolve_group_col <- function(weighted_data, var_map, ps_target = NULL) {
     trt_col <- var_map[["treatment"]] %||% "Treatment"
     comp_col <- var_map[["compliant"]] %||% "Compliant"
@@ -70,7 +76,10 @@ resolve_group_col <- function(weighted_data, var_map, ps_target = NULL) {
 #' @param smd_denominator character, standard deviation denominator for SMD calculation.
 #'   Either \code{"pooled"} (default), \code{"treated"}, or \code{"control"}.
 #'
-#' @return A list containing SMD table, ESS table, and overlap data.
+#' @return A list containing SMD table, ESS table, and overlap data. The
+#'   \code{Compliant} column of the overlap data holds the values of
+#'   \code{group_col}, which is the treatment column when the scores were
+#'   estimated with \code{ps_target = "treatment"}.
 #' @references Lumley, T. (2004). Analysis of Complex Survey Samples. Journal of Statistical Software.
 #' @export
 calculate_ps_diagnostics <- function(weighted_data, var_map = default_var_map(), smd_categorical_method = c("max", "mean"), group_col = NULL, smd_denominator = c("pooled", "treated", "control")) {
@@ -111,15 +120,17 @@ calculate_ps_diagnostics <- function(weighted_data, var_map = default_var_map(),
             if (is.factor(raw_col) || is.character(raw_col)) {
                 lvls <- levels(factor(raw_col))
                 if (length(lvls) < 2) return(NA_real_)
-                smds <- sapply(lvls[-1], function(lvl) {
+                # Two levels mirror each other; with more, every level counts
+                if (length(lvls) == 2) lvls <- lvls[2]
+                smds <- sapply(lvls, function(lvl) {
                     x <- as.numeric(raw_col == lvl)
                     t1 <- x[grp_indicator == 1]
                     t0 <- x[grp_indicator == 0]
                     w1 <- weights_all[grp_indicator == 1]
                     w0 <- weights_all[grp_indicator == 0]
                     if (length(t1) == 0 || length(t0) == 0) return(NA_real_)
-                    m1 <- sum(t1 * w1, na.rm = TRUE) / sum(w1, na.rm = TRUE)
-                    m0 <- sum(t0 * w0, na.rm = TRUE) / sum(w0, na.rm = TRUE)
+                    m1 <- weighted_mean_finite(t1, w1)
+                    m0 <- weighted_mean_finite(t0, w0)
                     v1 <- weighted_variance(t1, w1)
                     v0 <- weighted_variance(t0, w0)
                     denom <- switch(smd_denominator,
@@ -144,8 +155,8 @@ calculate_ps_diagnostics <- function(weighted_data, var_map = default_var_map(),
             w1 <- weights_all[grp_indicator == 1]
             w0 <- weights_all[grp_indicator == 0]
             if (length(t1) == 0 || length(t0) == 0) return(NA_real_)
-            m1 <- sum(t1 * w1, na.rm = TRUE) / sum(w1, na.rm = TRUE)
-            m0 <- sum(t0 * w0, na.rm = TRUE) / sum(w0, na.rm = TRUE)
+            m1 <- weighted_mean_finite(t1, w1)
+            m0 <- weighted_mean_finite(t0, w0)
             v1 <- weighted_variance(t1, w1)
             v0 <- weighted_variance(t0, w0)
             denom <- switch(smd_denominator,
@@ -160,11 +171,10 @@ calculate_ps_diagnostics <- function(weighted_data, var_map = default_var_map(),
 
     # Use tidyverse/purrr to build the SMD list
     methods_to_calc <- c(list(Unweighted = NULL), as.list(stats::setNames(weight_cols, weight_cols)))
-    smd_list <- purrr::map(methods_to_calc, function(w) calc_smd(weighted_data, w))
+    smd_list <- purrr::map(methods_to_calc, function(w) unname(calc_smd(weighted_data, w)))
     smd_df <- smd_list %>%
         dplyr::bind_cols() %>%
-        tibble::rownames_to_column("Variable") %>%
-        tibble::as_tibble()
+        dplyr::mutate(Variable = covars, .before = 1)
 
     ess_list <- purrr::map_dbl(weight_cols, function(w) {
         weights <- weighted_data[[w]]
@@ -177,9 +187,10 @@ calculate_ps_diagnostics <- function(weighted_data, var_map = default_var_map(),
 
     ps_cols <- get_ps_cols(weighted_data)
     overlap_data <- weighted_data %>%
-        dplyr::select(dplyr::all_of(compliant_col), dplyr::all_of(ps_cols)) %>%
-        dplyr::rename(Compliant = dplyr::all_of(compliant_col)) %>%
+        dplyr::as_tibble() %>%
+        dplyr::select(Compliant = dplyr::all_of(group_col), dplyr::all_of(ps_cols)) %>%
         tidyr::pivot_longer(cols = dplyr::all_of(ps_cols), names_to = "Method", values_to = "PS")
+    attr(overlap_data, "group_label") <- if (identical(group_col, compliant_col)) "Compliant" else group_col
 
     res <- list(SMD = smd_df, ESS = ess_df, Overlap = overlap_data)
     class(res) <- c("mlpscore_diagnostics", class(res))
@@ -272,7 +283,9 @@ print.mlpscore_positivity_check <- function(x, ...) {
 #' @param n_bins integer, number of deciles
 #' @param var_map list, a mapping of database columns (defaults to default_var_map())
 #'
-#' @return A data frame with predicted vs observed rates
+#' @return A data frame with predicted vs observed rates. The observed rate is
+#'   the share of adherent rows or, when the scores were estimated with
+#'   \code{ps_target = "treatment"}, the share of rows in the second treatment arm.
 #' @export
 get_calibration_data <- function(weighted_data, ps_col, n_bins = 10, var_map = default_var_map()) {
     var_map <- validate_var_map(var_map)
@@ -281,8 +294,16 @@ get_calibration_data <- function(weighted_data, ps_col, n_bins = 10, var_map = d
     if (!(ps_col %in% names(weighted_data))) {
         stop("PS column '", ps_col, "' not found in weighted_data.")
     }
-    if (!(compliant_col %in% names(weighted_data))) {
-        stop("Compliance column '", compliant_col, "' not found in weighted_data.")
+    # Compare the scores with the event they model
+    is_trt_target <- identical(attr(weighted_data, "ps_target"), "treatment")
+    target_col <- if (is_trt_target) trt_col else compliant_col
+    if (!(target_col %in% names(weighted_data))) {
+        stop(if (is_trt_target) "Treatment" else "Compliance", " column '", target_col, "' not found in weighted_data.")
+    }
+    y_vals <- if (is_trt_target) {
+        treatment_indicator(weighted_data[[target_col]])
+    } else {
+        as.numeric(as.character(weighted_data[[target_col]]))
     }
     n_bins <- as.integer(n_bins)
     if (is.na(n_bins) || length(n_bins) != 1 || n_bins < 1) {
@@ -324,7 +345,7 @@ get_calibration_data <- function(weighted_data, ps_col, n_bins = 10, var_map = d
     bin_factor <- cut(ps_vals, breaks = brks, labels = FALSE, include.lowest = TRUE)
 
     res <- weighted_data %>%
-        dplyr::mutate(bin = bin_factor, Compliant_num = as.numeric(as.character(!!rlang::sym(compliant_col)))) %>%
+        dplyr::mutate(bin = bin_factor, Compliant_num = !!y_vals) %>%
         dplyr::group_by(bin) %>%
         dplyr::summarize(mean_pred = mean(!!rlang::sym(ps_col), na.rm = TRUE), observed_rate = mean(Compliant_num, na.rm = TRUE), .groups = "drop")
     max_bin <- max(c(n_bins, bin_factor), na.rm = TRUE)
@@ -332,56 +353,45 @@ get_calibration_data <- function(weighted_data, ps_col, n_bins = 10, var_map = d
     class(res) <- c("mlpscore_calibration", class(res))
 
     # Calculate Cox/logistic calibration slope and intercept on the logit scale
-    ps_target_name <- attr(weighted_data, "ps_target") %||% "compliance"
-    ps_target_col <- if (identical(ps_target_name, "treatment")) trt_col else compliant_col
+    ps_clipped <- pmax(1e-5, pmin(1 - 1e-5, ps_vals))
+    logit_ps <- stats::qlogis(ps_clipped)
 
-    if (ps_target_col %in% names(weighted_data)) {
-        y_vals <- as.numeric(as.character(weighted_data[[ps_target_col]]))
-        ps_clipped <- pmax(1e-5, pmin(1 - 1e-5, ps_vals))
-        logit_ps <- stats::qlogis(ps_clipped)
-
-        cal_slope <- NA_real_
-        cal_intercept <- NA_real_
-        if (length(unique(y_vals[!is.na(y_vals)])) == 2 && length(unique(logit_ps[!is.na(logit_ps)])) > 1) {
-            cal_fit <- tryCatch({
-                stats::glm(y_vals ~ logit_ps, family = stats::binomial(link = "logit"))
-            }, error = function(e) NULL)
-            if (!is.null(cal_fit)) {
-                cal_intercept <- as.numeric(stats::coef(cal_fit)[1])
-                cal_slope <- as.numeric(stats::coef(cal_fit)[2])
-            }
+    cal_slope <- NA_real_
+    cal_intercept <- NA_real_
+    if (length(unique(y_vals[!is.na(y_vals)])) == 2 && length(unique(logit_ps[!is.na(logit_ps)])) > 1) {
+        cal_fit <- tryCatch({
+            stats::glm(y_vals ~ logit_ps, family = stats::binomial(link = "logit"))
+        }, error = function(e) NULL)
+        if (!is.null(cal_fit)) {
+            cal_intercept <- as.numeric(stats::coef(cal_fit)[1])
+            cal_slope <- as.numeric(stats::coef(cal_fit)[2])
         }
-        attr(res, "calibration_slope") <- cal_slope
-        attr(res, "calibration_intercept") <- cal_intercept
-
-        # Brier score and ROC AUC using yardstick for proper probabilistic
-        # calibration assessment (Steyerberg 2010).
-        # Both metrics are computed on complete cases only.
-        complete_idx <- !is.na(y_vals) & !is.na(ps_clipped)
-        brier_score <- NA_real_
-        roc_auc_val <- NA_real_
-        if (sum(complete_idx) > 1 && length(unique(y_vals[complete_idx])) == 2) {
-            ys_df <- data.frame(
-                truth    = factor(y_vals[complete_idx], levels = c(0, 1)),
-                .pred_1  = ps_clipped[complete_idx],
-                .pred_0  = 1 - ps_clipped[complete_idx],
-                stringsAsFactors = FALSE
-            )
-            brier_score <- tryCatch({
-                yardstick::brier_class(ys_df, truth, `.pred_0`)$.estimate
-            }, error = function(e) NA_real_)
-            roc_auc_val <- tryCatch({
-                yardstick::roc_auc(ys_df, truth, `.pred_1`, event_level = "second")$.estimate
-            }, error = function(e) NA_real_)
-        }
-        attr(res, "brier_score") <- brier_score
-        attr(res, "roc_auc")     <- roc_auc_val
-    } else {
-        attr(res, "calibration_slope")    <- NA_real_
-        attr(res, "calibration_intercept") <- NA_real_
-        attr(res, "brier_score")           <- NA_real_
-        attr(res, "roc_auc")               <- NA_real_
     }
+    attr(res, "calibration_slope") <- cal_slope
+    attr(res, "calibration_intercept") <- cal_intercept
+
+    # Brier score and ROC AUC using yardstick for proper probabilistic
+    # calibration assessment (Steyerberg 2010).
+    # Both metrics are computed on complete cases only.
+    complete_idx <- !is.na(y_vals) & !is.na(ps_clipped)
+    brier_score <- NA_real_
+    roc_auc_val <- NA_real_
+    if (sum(complete_idx) > 1 && length(unique(y_vals[complete_idx])) == 2) {
+        ys_df <- data.frame(
+            truth    = factor(y_vals[complete_idx], levels = c(0, 1)),
+            .pred_1  = ps_clipped[complete_idx],
+            .pred_0  = 1 - ps_clipped[complete_idx],
+            stringsAsFactors = FALSE
+        )
+        brier_score <- tryCatch({
+            yardstick::brier_class(ys_df, truth, `.pred_0`)$.estimate
+        }, error = function(e) NA_real_)
+        roc_auc_val <- tryCatch({
+            yardstick::roc_auc(ys_df, truth, `.pred_1`, event_level = "second")$.estimate
+        }, error = function(e) NA_real_)
+    }
+    attr(res, "brier_score") <- brier_score
+    attr(res, "roc_auc")     <- roc_auc_val
 
     res
 }

@@ -73,7 +73,7 @@ run_real_data_analysis <- function(data = NULL, compliance_threshold = 0.80, see
                 NA_real_
             },
             Adherence = as.numeric(TakingAdherence) / 100,
-            Compliant = factor(ifelse(Adherence > compliance_threshold, 1, 0), levels = c(0, 1)),
+            Compliant = factor(ifelse(Adherence >= compliance_threshold, 1, 0), levels = c(0, 1)),
             Outcome = as.numeric(Response)
         )
     if ("ConcurrentMedication" %in% colnames(data)) {

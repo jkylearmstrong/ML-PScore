@@ -22,7 +22,8 @@ estimate_ps_and_weights(
   trees_twang = NULL,
   low_threshold = 0.05,
   high_threshold = 0.95,
-  known_allocation = NULL
+  known_allocation = NULL,
+  compliance_visits = NULL
 )
 }
 \arguments{
@@ -68,12 +69,29 @@ column is always computed and included in the output for use in
 \item{high_threshold}{Deprecated optional override for \code{control$high_threshold}.}
 
 \item{known_allocation}{Deprecated optional override for \code{control$known_allocation}.}
+
+\item{compliance_visits}{Optional vector of visits used to decide whether a
+patient is adherent when \code{level = "pt"}. If not supplied, uses every
+visit except the first, the same rule as
+\code{\link{get_comparison_populations}}. Patients with no adherence data in
+these visits count as non-adherent.}
 }
 \value{
 Augmented data frame with propensity scores and weights
 }
 \description{
 Fit PS models and calculate weights
+}
+\details{
+With \code{level = "pt"}, the \code{Compliant} column in the output
+  holds the patient-level indicator that the propensity scores model, repeated
+  on each of the patient's rows. With \code{level = "obs"} it is the
+  visit-level column supplied in \code{dat}, which should equal
+  \code{Adherence >= compliance_threshold}.
+
+  With \code{ps_target = "treatment"}, the scores are the probability of the
+  second level of the treatment factor. The weights balance the arms in the
+  full cohort and do not correct for selection into adherence.
 }
 \examples{
 set.seed(1)
@@ -87,9 +105,9 @@ dat <- data.frame(
   ConcurrentMedication = rbinom(20, 1, 0.3),
   SymptomScore = rnorm(20, 10, 3),
   Adherence = runif(20, 0.4, 1),
-  Compliant = factor(rbinom(20, 1, 0.6), levels = c(0, 1)),
   Outcome = rnorm(20, 10, 2)
 )
+dat$Compliant <- factor(as.integer(dat$Adherence >= 0.8), levels = c(0, 1))
 weighted <- estimate_ps_and_weights(dat, level = "obs", seed = 3)
 head(weighted)
 
