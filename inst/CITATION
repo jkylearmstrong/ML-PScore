@@ -1,0 +1,10 @@
+citHeader("To cite MLPScore in publications use:")
+
+bibentry(
+    bibtype = "Manual",
+    title = "MLPScore: Machine Learning for Propensity Score Analysis",
+    author = person("J Kyle", "Armstrong"),
+    year = "2026",
+    note = "R package version 0.9.18",
+    url = "https://github.com/jkylearmstrong/ML-PScore"
+)

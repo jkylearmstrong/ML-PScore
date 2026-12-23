@@ -1,0 +1,15 @@
+# Normalize line endings to LF across OS
+* text=auto eol=lf
+
+# Binary files
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.pdf binary
+*.rds binary
+*.RData binary
+*.xlsx binary
+*.xls binary
+*.zip binary
+*.tar.gz binary

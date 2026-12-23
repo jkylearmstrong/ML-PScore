@@ -1,0 +1,49 @@
+# R history and session files
+.Rhistory
+.RData
+.Rproj.user
+.positai
+.httr-oauth
+.DS_Store
+Rplots.pdf
+
+# Quarto & documentation build outputs
+.quarto
+docs/
+/build/
+/doc/
+/Meta/
+README.html
+vignettes/*.html
+code_bundle.txt
+
+# Quarto / LaTeX intermediates
+analysis/*.aux
+analysis/*.lof
+analysis/*.lot
+analysis/*.toc
+analysis/*.tex
+!analysis/header.tex
+!analysis/title.tex
+analysis/*_files/
+analysis/Untitled-1.r
+
+# Excel lock files
+~$*
+
+# Internal documents and pipeline output
+internal_docs/
+_targets/
+
+# Raw data: example data comes only from data-raw/example_data.R
+*.sas7bdat
+*.xls
+*.xlsx
+*.csv
+
+# Keep archived legacy pipeline scripts tracked
+!analysis/_targets.R
+!analysis/_targets.yaml
+!analysis/run_simulation.R
+!analysis/legacy
+!analysis/legacy/**

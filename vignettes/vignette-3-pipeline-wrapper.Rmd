@@ -1,0 +1,107 @@
+---
+title: "Vignette 3: Automated Analysis Wrapper"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Vignette 3: Automated Analysis Wrapper}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  warning = FALSE,
+  message = FALSE
+)
+# Enable test mode for fast package building
+options(MLPScore.test_mode = TRUE)
+```
+
+## Objective
+
+This vignette evaluates propensity score models and treatment effects using the default synthetic dataset `adherence_trial` shipped with the `MLPScore` package. The dataset contains 750 patient-visit records from a simulated medication adherence trial, generated with [`pslongSim`](https://github.com/jkylearmstrong/pslongSim); it holds no patient data. We demonstrate the automated real data wrapper `run_real_data_analysis()` and customize the pipeline to explore calibration, diagnostics, and outcome summaries.
+
+---
+
+## 1. Automated Analysis Wrapper
+
+The function `run_real_data_analysis()` automates the full biostatistical evaluation (estimation, weighting, extraction, and comparison) at both the **observation** and **patient** levels using the `adherence_trial` dataset by default.
+
+```{r run-wrapper}
+library(MLPScore)
+library(dplyr)
+library(knitr)
+library(ggplot2)
+
+# Run default analysis
+pipeline_res <- run_real_data_analysis(
+  compliance_threshold = 0.80,
+  ps_target = "compliance",
+  seed = 12345
+)
+
+# Structure of results
+names(pipeline_res)
+```
+
+---
+
+## 2. Treatment Effect Estimates
+
+The outcome estimates for both the observation-level and patient-level models are shown below:
+
+### Observation-level Models
+These models estimate the treatment effect clustering on patient ID to account for repeated visits.
+
+```{r results-obs}
+pipeline_res$results_obs %>%
+  select(Level, Method, Term, Estimate, StdError, Statistic, StatName, observed_adherence_rate) %>%
+  mutate(across(where(is.numeric), ~ round(., 4))) %>%
+  kable()
+```
+
+### Patient-level Models
+These models estimate the treatment effect based on aggregate patient compliance.
+
+```{r results-pt}
+pipeline_res$results_pt %>%
+  select(Level, Method, Term, Estimate, StdError, Statistic, StatName, observed_adherence_rate) %>%
+  mutate(across(where(is.numeric), ~ round(., 4))) %>%
+  kable()
+```
+
+---
+
+## 3. Customizing the Analysis Pipeline
+
+We can also run the individual pipeline steps manually for `adherence_trial` to visualize calibration and overlap.
+
+```{r manual-pipeline}
+# 1. Prepare data
+data("adherence_trial", package = "MLPScore")
+
+dat_sc <- adherence_trial %>%
+  mutate(
+    adherence_scaled = TakingAdherence / 100,
+    Compliant = factor(as.integer(adherence_scaled >= 0.8), levels = c(0, 1))
+  )
+
+# Define variables matching run_real_data_analysis defaults
+covars <- c("gender", "age", "YearsSinceDiagnosis", "SeverityScore", "FunctionScore")
+v_map <- default_var_map(
+  id = "id", visit = "visit_month", treatment = "Treatment_Arm",
+  outcome = "Response", adherence = "adherence_scaled", matching_features = covars
+)
+
+# 2. Run propensity score models
+weighted_data <- estimate_ps_and_weights(dat_sc, level = "obs", var_map = v_map, seed = 42)
+```
+
+### Overlap Check
+Checking the positivity assumption by plotting the estimated propensity score distributions:
+
+```{r plot-overlap, fig.width=7, fig.height=5}
+diags <- calculate_ps_diagnostics(weighted_data, var_map = v_map)
+plot_ps_diagnostics(diags, type = "overlap")
+```

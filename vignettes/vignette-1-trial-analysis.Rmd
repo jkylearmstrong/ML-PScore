@@ -1,0 +1,149 @@
+---
+title: "Vignette 1: Trial Analysis Across Outcomes and Adherence Measures"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Vignette 1: Trial Analysis Across Outcomes and Adherence Measures}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  warning = FALSE,
+  message = FALSE
+)
+# Enable test mode for fast package building
+options(MLPScore.test_mode = TRUE)
+```
+
+## Introduction
+
+This vignette analyzes one trial several ways, changing which variable is the outcome and which one defines adherence. It uses `adherence_trial`, a synthetic two-arm trial of 150 patients seen at months 0, 3, 6, 9, and 12. The data were simulated with [`pslongSim`](https://github.com/jkylearmstrong/pslongSim) and contain no patient records, so the estimates illustrate the workflow and are not clinical findings.
+
+---
+
+## 1. Prepare the Data
+
+```{r load-data}
+library(MLPScore)
+library(dplyr)
+library(knitr)
+library(ggplot2)
+
+data("adherence_trial", package = "MLPScore")
+
+covars <- c("age", "gender", "YearsSinceDiagnosis", "SeverityScore", "FunctionScore")
+
+trial <- adherence_trial %>%
+  mutate(
+    Treatment_Arm = as.factor(Treatment_Arm),
+    gender = as.factor(gender)
+  )
+
+cat(sprintf("%d patients, %d visits\n", n_distinct(trial$id), nrow(trial)))
+```
+
+---
+
+## 2. Run Four Scenarios
+
+We define compliance as at least 80% adherence and analyze four scenarios:
+
+1. **Scenario 1**: Outcome = `TakingAdherence` | Adherence = `TakingAdherence`
+2. **Scenario 2**: Outcome = `TimingAdherence` | Adherence = `TimingAdherence`
+3. **Scenario 3**: Outcome = `Response` | Adherence = `TakingAdherence`
+4. **Scenario 4**: Outcome = `Response` | Adherence = `TimingAdherence`
+
+```{r run-clinical-scenarios}
+scenarios <- list(
+  list(num = 1, outcome = "TakingAdherence", adherence = "TakingAdherence"),
+  list(num = 2, outcome = "TimingAdherence", adherence = "TimingAdherence"),
+  list(num = 3, outcome = "Response", adherence = "TakingAdherence"),
+  list(num = 4, outcome = "Response", adherence = "TimingAdherence")
+)
+
+all_results <- list()
+
+for (sc in scenarios) {
+  dat_sc <- trial %>%
+    mutate(
+      adherence_scaled = !!sym(sc$adherence) / 100,
+      Compliant = factor(as.integer(adherence_scaled >= 0.8), levels = c(0, 1))
+    )
+  
+  v_map <- default_var_map(
+    id = "id",
+    visit = "visit_month",
+    treatment = "Treatment_Arm",
+    outcome = sc$outcome,
+    adherence = "adherence_scaled",
+    matching_features = covars
+  )
+  
+  sc_res_list <- list()
+  for (lvl in c("obs", "pt")) {
+    # Suppress warnings for stochastic convergence limits inside minimal test modes
+    suppressWarnings({
+      weighted_data <- estimate_ps_and_weights(dat_sc, level = lvl, var_map = v_map, seed = 42)
+      pops <- get_comparison_populations(weighted_data, var_map = v_map)
+      results <- summarize_comparisons(weighted_data, pops, level = lvl, var_map = v_map, include_interaction = FALSE)
+      sc_res_list[[lvl]] <- results
+    })
+  }
+  
+  all_results[[sc$num]] <- bind_rows(sc_res_list) %>% mutate(Scenario = sc$num)
+}
+```
+
+### Scenario Results Table
+
+Below are the treatment effect estimates across scenarios 1 and 3:
+
+#### Scenario 1: Adherence Outcome
+```{r sc1-table}
+all_results[[1]] %>%
+  select(Level, Method, Term, Estimate, StdError, Statistic, StatName, observed_adherence_rate) %>%
+  mutate(across(where(is.numeric), ~ round(., 4))) %>%
+  kable()
+```
+
+#### Scenario 3: Response Outcome (Taking Adherence Compliance)
+```{r sc3-table}
+all_results[[3]] %>%
+  select(Level, Method, Term, Estimate, StdError, Statistic, StatName, observed_adherence_rate) %>%
+  mutate(across(where(is.numeric), ~ round(., 4))) %>%
+  kable()
+```
+
+### Visualizing Overlap Density
+
+Evaluating the propensity score distribution overlap for Scenario 3:
+
+```{r plot-overlap-sc3, fig.width=7, fig.height=5}
+# Run diagnostics on Scenario 3 (obs level)
+dat_sc3 <- trial %>%
+  mutate(
+    adherence_scaled = TakingAdherence / 100,
+    Compliant = factor(as.integer(adherence_scaled >= 0.8), levels = c(0, 1))
+  )
+v_map_sc3 <- default_var_map(
+  id = "id", visit = "visit_month", treatment = "Treatment_Arm",
+  outcome = "Response", adherence = "adherence_scaled", matching_features = covars
+)
+suppressWarnings({
+  weighted_sc3 <- estimate_ps_and_weights(dat_sc3, level = "obs", var_map = v_map_sc3, seed = 42)
+})
+diags_sc3 <- calculate_ps_diagnostics(weighted_sc3, var_map = v_map_sc3)
+
+plot_ps_diagnostics(diags_sc3, type = "overlap")
+```
+
+### Covariate Balance
+
+The Love plot shows the standardized mean difference of each covariate before and after weighting:
+
+```{r plot-balance-sc3, fig.width=7, fig.height=4.5}
+plot_ps_diagnostics(diags_sc3, type = "love")
+```

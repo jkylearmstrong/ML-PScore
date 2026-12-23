@@ -1,0 +1,76 @@
+url: https://jkylearmstrong.github.io/ML-PScore/
+template:
+  bootstrap: 5
+
+reference:
+  - title: "Propensity Score Estimation and Weighting"
+    desc: "Functions to fit propensity score models and estimate stabilized and trimmed weights."
+    contents:
+      - ps_control
+      - estimate_ps_and_weights
+      - fit_ps_models_crossfit
+      - compute_stabilized_weights
+      - trim_weights
+
+  - title: "Outcome Modeling and Estimation"
+    desc: "Functions to subset populations, fit outcome models, and estimate effects."
+    contents:
+      - get_comparison_populations
+      - fit_outcome_model
+      - summarize_comparisons
+      - fit_ps_covariate_adjustment
+      - run_per_protocol_analysis
+      - fit_aipw
+      - infer_outcome_type
+
+  - title: "Diagnostics and Positivity Checks"
+    desc: "Functions for assessing positivity, propensity score distribution, and model calibration."
+    contents:
+      - calculate_ps_diagnostics
+      - check_positivity
+      - get_calibration_data
+      - get_calibration_data_multi
+      - diagnose_weights
+      - validate_weights
+      - weighted_variance
+
+  - title: "Parameter Management"
+    desc: "Functions for reading, validating, and managing simulation parameters and settings."
+    contents:
+      - default_var_map
+      - empty_var_map
+      - validate_var_map
+      - generate_params_grid
+      - get_scenario_params
+      - verify_rho_uv
+      - estimand_choice
+
+  - title: "S3 Constructors and Methods"
+    desc: "Structured result objects and broom-compatible methods."
+    contents:
+      - new_mlpscore_result
+      - new_mlpscore_summary
+
+  - title: "Real Data Analysis"
+    desc: "Functions for executing the ML-PScore analysis workflow on trial data."
+    contents:
+      - run_real_data_analysis
+      - run_app
+
+  - title: "Visualization"
+    desc: "Functions for plotting propensity score overlap, diagnostics, calibration, and bias sweeps."
+    contents:
+      - starts_with("plot_")
+      - starts_with("plot.")
+      - export_figures
+      - make_all_figures
+      - okabe_ito_palette
+      - scale_color_okabe_ito
+      - scale_fill_okabe_ito
+
+  - title: "Datasets"
+    desc: "Simulated example datasets, generated with pslongSim."
+    contents:
+      - adherence_trial
+      - corr_simulation
+      - sim_data

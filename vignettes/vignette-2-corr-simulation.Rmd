@@ -1,0 +1,115 @@
+---
+title: "Vignette 2: Correlation Simulation Analysis"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Vignette 2: Correlation Simulation Analysis}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  warning = FALSE,
+  message = FALSE
+)
+# Enable test mode for fast package building
+options(MLPScore.test_mode = TRUE)
+```
+
+## Introduction
+
+This vignette evaluates the treatment effect across different levels of the correlation parameter $r$ using the `corr_simulation` dataset, simulated with [`pslongSim`](https://github.com/jkylearmstrong/pslongSim). The parameter $r$ governs the correlation between the unobserved subject-level effect on compliance and the unobserved subject-level effect on outcome (representing confounding strength). Treatment lowers adherence, but adherence has no effect on the outcome, so the true treatment effect is 0.5 at every $r$. The intent-to-treat estimate should therefore sit near 0.5, while estimates in adherence-defined subsets can drift because treatment affects who enters the subset. There is only one simulated trial per $r$, so part of any difference is sampling noise.
+
+The propensity models use:
+- baseline covariates: `Age`, `GenderMale`, `BaselineBiomarker`
+- time-varying covariates: `SideEffect`, `Biomarker`
+
+---
+
+## 1. Load and Prepare the Dataset
+
+```{r load-data}
+library(MLPScore)
+library(dplyr)
+library(knitr)
+library(ggplot2)
+
+# Load package dataset
+data("corr_simulation", package = "MLPScore")
+
+baseline_covars <- c("Age", "GenderMale", "BaselineBiomarker")
+visit_covars <- c("SideEffect", "Biomarker")
+
+r_vals <- sort(unique(corr_simulation$r))
+cat(sprintf("Analyzed %d rows across r values: %s\n", nrow(corr_simulation), paste(r_vals, collapse = ", ")))
+```
+
+---
+
+## 2. Execute Propensity Analysis Across Correlation values
+
+We run the propensity score models at both observation (`obs`) and patient (`pt`) levels for each correlation parameter $r$:
+
+```{r run-r-sweeps}
+all_r_results <- list()
+
+for (r_val in r_vals) {
+  dat_r <- corr_simulation %>% filter(abs(r - r_val) < 1e-5)
+  
+  v_map <- default_var_map(
+    matching_features = baseline_covars,
+    repeated_features = visit_covars
+  )
+  
+  r_res_list <- list()
+  for (lvl in c("obs", "pt")) {
+    # Run estimation
+    weighted_data <- estimate_ps_and_weights(dat_r, level = lvl, var_map = v_map, seed = 42)
+    pops <- get_comparison_populations(weighted_data, var_map = v_map)
+    results <- summarize_comparisons(weighted_data, pops, level = lvl, var_map = v_map, include_interaction = FALSE)
+    r_res_list[[lvl]] <- results
+  }
+  
+  all_r_results[[as.character(r_val)]] <- bind_rows(r_res_list) %>% mutate(r = r_val)
+}
+
+combined_results <- bind_rows(all_r_results)
+```
+
+---
+
+## 3. Results Summary Table
+
+The table below summarizes the treatment effect estimates for each correlation level:
+
+```{r print-table}
+combined_results %>%
+  select(r, Level, Method, Term, Estimate, StdError, Statistic, StatName, observed_adherence_rate) %>%
+  mutate(across(where(is.numeric), ~ round(., 4))) %>%
+  kable()
+```
+
+---
+
+## 4. Visualizing Estimator Performance across Confounding Strength (r)
+
+We plot the treatment effect estimates for the GLM, ML methods, and ITT/PP baseline estimators to evaluate how they change with $r$:
+
+```{r plot-r-sweeps, fig.width=7, fig.height=4.5}
+ggplot(combined_results %>% filter(Term == "Treatment_2"), 
+       aes(x = factor(r), y = Estimate, color = Method, group = Method)) +
+  geom_point(position = position_dodge(width = 0.4), size = 2.5) +
+  geom_errorbar(aes(ymin = Estimate - 1.96 * StdError, ymax = Estimate + 1.96 * StdError),
+                position = position_dodge(width = 0.4), width = 0.2) +
+  geom_hline(yintercept = 0.5, linetype = "dashed") +
+  facet_wrap(~Level) +
+  labs(
+    title = "Treatment Effect Estimates across Confounding Parameter r",
+    subtitle = "Dashed line: true effect of 0.5",
+    x = "Confounding Strength (r)",
+    y = "Treatment Effect Estimate (with 95% CI)"
+  ) +
+  theme_minimal()
+```
