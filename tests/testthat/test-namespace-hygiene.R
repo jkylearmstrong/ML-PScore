@@ -81,10 +81,8 @@ test_that("NAMESPACE does not import from Suggests-only packages", {
 })
 
 test_that("run_app guards shiny and bslib with requireNamespace", {
-    src <- paste(
-        readLines(file.path(pkg_root(), "R", "run_app.R"), warn = FALSE),
-        collapse = "\n"
-    )
+    # An installed package has no R/run_app.R, so read the function itself
+    src <- paste(deparse(MLPScore::run_app), collapse = "\n")
     expect_match(src, "requireNamespace")
     expect_match(src, "shiny")
     expect_match(src, "bslib")
