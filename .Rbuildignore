@@ -30,3 +30,5 @@
 ^SEPARATION_NOTES\.md$
 ^\.github$
 ^README\.Rmd$
+^codecov\.yml$
+^[.]?air[.]toml$
