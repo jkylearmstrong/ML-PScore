@@ -28,7 +28,8 @@ jobs:
           - {os: windows-latest, r: 'release'}
           - {os: ubuntu-latest,  r: 'release'}
           - {os: ubuntu-latest,  r: 'oldrel-1'}
-          - {os: ubuntu-latest,  r: 'oldrel-4'}
+          # The newest MASS, Matrix, and xgboost need a later R than this one
+          - {os: ubuntu-latest,  r: 'oldrel-4', pins: 'MASS@7.3-60, Matrix@1.6-5, xgboost@1.7.11.1'}
 
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
@@ -45,7 +46,9 @@ jobs:
 
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          extra-packages: any::rcmdcheck
+          extra-packages: |
+            any::rcmdcheck
+            ${{ matrix.config.pins }}
           needs: check
 
       - uses: r-lib/actions/check-r-package@v2
