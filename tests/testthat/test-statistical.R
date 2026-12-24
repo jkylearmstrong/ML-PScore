@@ -540,8 +540,10 @@ test_that("fit_aipw reuses .co_fold splits from data", {
 })
 
 test_that("Random Forest detects non-linear XOR interactions better than GLM", {
+    # Random forests differ between platforms even with the same seed. Use enough
+    # trees and patients that the result does not depend on the draw.
     set.seed(42)
-    n_pat <- 300
+    n_pat <- 800
     x1 <- rnorm(n_pat)
     x2 <- rnorm(n_pat)
     p_true <- 1 / (1 + exp(-3.0 * (x1 * x2)))
@@ -560,7 +562,7 @@ test_that("Random Forest detects non-linear XOR interactions better than GLM", {
     
     weighted_xor <- suppressWarnings(estimate_ps_and_weights(
         df_xor, level = "pt", var_map = v_map,
-        control = ps_control(n_folds = 2, test_mode = TRUE), seed = 42
+        control = ps_control(n_folds = 2, test_mode = TRUE, trees = list(rf = 200)), seed = 42
     ))
     
     cal_glm <- get_calibration_data(weighted_xor, "ps_glm", var_map = v_map)
