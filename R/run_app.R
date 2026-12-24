@@ -10,15 +10,25 @@
 #' run_app()
 #' }
 run_app <- function(...) {
-  for (pkg in c("shiny", "bslib")) {
-    if (!requireNamespace(pkg, quietly = TRUE)) {
-      stop("Package '", pkg, "' is required to run the interactive app. ",
-           "Install it with install.packages(\"", pkg, "\").", call. = FALSE)
+    for (pkg in c("shiny", "bslib")) {
+        if (!requireNamespace(pkg, quietly = TRUE)) {
+            stop(
+                "Package '",
+                pkg,
+                "' is required to run the interactive app. ",
+                "Install it with install.packages(\"",
+                pkg,
+                "\").",
+                call. = FALSE
+            )
+        }
     }
-  }
-  app_dir <- system.file("shiny", package = "MLPScore")
-  if (app_dir == "") {
-    stop("Could not find shiny app directory inside package. Try re-installing `MLPScore`.", call. = FALSE)
-  }
-  shiny::runApp(app_dir, ...)
+    app_dir <- system.file("shiny", package = "MLPScore")
+    if (app_dir == "") {
+        stop(
+            "Could not find shiny app directory inside package. Try re-installing `MLPScore`.",
+            call. = FALSE
+        )
+    }
+    shiny::runApp(app_dir, ...)
 }

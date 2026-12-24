@@ -12,12 +12,27 @@
 #'
 #' @return A ggplot object
 #' @export
-plot_estimates_helper <- function(results_summary, true_effects, level_filter = NULL, methods_filter = NULL, exclude_itt = FALSE, title = "", subtitle = "") {
+plot_estimates_helper <- function(
+    results_summary,
+    true_effects,
+    level_filter = NULL,
+    methods_filter = NULL,
+    exclude_itt = FALSE,
+    title = "",
+    subtitle = ""
+) {
     # 1. Defensive Checks
     if (is.null(results_summary) || nrow(results_summary) == 0) {
-        return(ggplot() +
-               annotate("text", x = 1, y = 1, label = "No data available to plot") +
-               theme_void())
+        return(
+            ggplot() +
+                annotate(
+                    "text",
+                    x = 1,
+                    y = 1,
+                    label = "No data available to plot"
+                ) +
+                theme_void()
+        )
     }
     if (is.null(true_effects) || length(true_effects) == 0) {
         stop("true_effects must be a non-empty named numeric vector.")
@@ -39,9 +54,16 @@ plot_estimates_helper <- function(results_summary, true_effects, level_filter = 
     }
 
     if (nrow(df) == 0) {
-        return(ggplot() +
-               annotate("text", x = 1, y = 1, label = "No matching data available after filtering") +
-               theme_void())
+        return(
+            ggplot() +
+                annotate(
+                    "text",
+                    x = 1,
+                    y = 1,
+                    label = "No matching data available after filtering"
+                ) +
+                theme_void()
+        )
     }
 
     # Clean term names and map true effects defensively
@@ -53,33 +75,60 @@ plot_estimates_helper <- function(results_summary, true_effects, level_filter = 
 
     # Task 20: Drop rows with missing true effects instead of zeroing them out
     if (any(is.na(df$Truth))) {
-        warning("Some terms do not have corresponding values in true_effects; those rows will be omitted.")
+        warning(
+            "Some terms do not have corresponding values in true_effects; those rows will be omitted."
+        )
         df <- df[!is.na(df$Truth), ]
     }
 
     if (nrow(df) == 0) {
-        return(ggplot() +
-               annotate("text", x = 1, y = 1, label = "No matching data after true_effects filtering") +
-               theme_void())
+        return(
+            ggplot() +
+                annotate(
+                    "text",
+                    x = 1,
+                    y = 1,
+                    label = "No matching data after true_effects filtering"
+                ) +
+                theme_void()
+        )
     }
 
     if (length(unique(df$Method)) > 20) {
-        warning("More than 20 methods present; Okabe-Ito palette will recycle colors.")
+        warning(
+            "More than 20 methods present; Okabe-Ito palette will recycle colors."
+        )
     }
 
     # Task 16a: Use dplyr::distinct(Term, Truth) as the vline data layer to
     # prevent duplicate overlapping vlines when multiple rows share the same
     # Term+Truth combination (which is the common case in sweep results).
     vline_data <- dplyr::distinct(df, Term_clean, Truth)
-    crit_val <- if ("Statistic" %in% names(df) && all(df$StatName == "t-value", na.rm = TRUE)) {
+    crit_val <- if (
+        "Statistic" %in%
+            names(df) &&
+            all(df$StatName == "t-value", na.rm = TRUE)
+    ) {
         stats::qt(0.975, df = pmax(1, df$n_itt %||% 100 - 2))
     } else {
         stats::qnorm(0.975)
     }
     ggplot(df, aes(x = Estimate, y = Method, color = Term)) +
         geom_point(position = position_dodge(width = 0.5)) +
-        geom_errorbar(aes(xmin = Estimate - crit_val * StdError, xmax = Estimate + crit_val * StdError), width = 0.2, position = position_dodge(width = 0.5)) +
-        geom_vline(data = vline_data, aes(xintercept = Truth, color = Term_clean), linetype = "dashed", alpha = 0.5) +
+        geom_errorbar(
+            aes(
+                xmin = Estimate - crit_val * StdError,
+                xmax = Estimate + crit_val * StdError
+            ),
+            width = 0.2,
+            position = position_dodge(width = 0.5)
+        ) +
+        geom_vline(
+            data = vline_data,
+            aes(xintercept = Truth, color = Term_clean),
+            linetype = "dashed",
+            alpha = 0.5
+        ) +
         scale_color_okabe_ito() +
         labs(title = title, subtitle = subtitle) +
         theme_minimal()
@@ -95,7 +144,15 @@ plot_itt_vs_ps_pt <- function(results_summary, true_effects) {
         results_summary = results_summary,
         true_effects = true_effects,
         level_filter = "pt",
-        methods_filter = c("ITT", "PS_glm", "PS_gbm", "PS_xgb", "PS_rf", "PS_baseline", "PS_twang"),
+        methods_filter = c(
+            "ITT",
+            "PS_glm",
+            "PS_gbm",
+            "PS_xgb",
+            "PS_rf",
+            "PS_baseline",
+            "PS_twang"
+        ),
         title = "ITT vs. PS(pt) Methods",
         subtitle = "Dilution bias correction at patient level"
     )
@@ -140,12 +197,24 @@ plot_pp_vs_ps_obs <- function(results_summary, true_effects) {
 #' @param x_var variable for x-axis (e.g., "rho_uv" or "observed_adherence_rate")
 #' @param facet_var variable to facet by (e.g., "Term")
 #' @export
-plot_bias_sweep <- function(all_results, true_effects, x_var, facet_var = "Term") {
+plot_bias_sweep <- function(
+    all_results,
+    true_effects,
+    x_var,
+    facet_var = "Term"
+) {
     # 1. Defensive Checks
     if (is.null(all_results) || nrow(all_results) == 0) {
-        return(ggplot() +
-               annotate("text", x = 1, y = 1, label = "No data available to plot") +
-               theme_void())
+        return(
+            ggplot() +
+                annotate(
+                    "text",
+                    x = 1,
+                    y = 1,
+                    label = "No data available to plot"
+                ) +
+                theme_void()
+        )
     }
     if (is.null(true_effects) || length(true_effects) == 0) {
         stop("true_effects must be a non-empty named numeric vector.")
@@ -154,8 +223,11 @@ plot_bias_sweep <- function(all_results, true_effects, x_var, facet_var = "Term"
         stop(sprintf("x_var '%s' not found in all_results.", x_var))
     }
     if (!is.numeric(all_results[[x_var]])) {
-        stop(sprintf("x_var '%s' must be numeric for line plot; got %s.",
-                     x_var, class(all_results[[x_var]])[1]))
+        stop(sprintf(
+            "x_var '%s' must be numeric for line plot; got %s.",
+            x_var,
+            class(all_results[[x_var]])[1]
+        ))
     }
 
     # Clean term names and calculate bias: Estimate - Truth
@@ -168,21 +240,37 @@ plot_bias_sweep <- function(all_results, true_effects, x_var, facet_var = "Term"
 
     # Task 20: Drop rows with missing true effects instead of zeroing them out
     if (any(is.na(df$Truth))) {
-        warning("Some terms in results do not have corresponding values in true_effects; those rows will be omitted.")
+        warning(
+            "Some terms in results do not have corresponding values in true_effects; those rows will be omitted."
+        )
         df <- df[!is.na(df$Truth), ]
         if (nrow(df) == 0) {
-            return(ggplot() +
-                   annotate("text", x = 1, y = 1, label = "No data after true_effects filtering") +
-                   theme_void())
+            return(
+                ggplot() +
+                    annotate(
+                        "text",
+                        x = 1,
+                        y = 1,
+                        label = "No data after true_effects filtering"
+                    ) +
+                    theme_void()
+            )
         }
         df$Bias <- df$Estimate - df$Truth
     }
 
     # Task 16b: Guard against all-NA Bias (e.g., when no terms match true_effects)
     if (all(is.na(df$Bias))) {
-        return(ggplot() +
-               annotate("text", x = 1, y = 1, label = "No bias computable: all true_effects terms are missing") +
-               theme_void())
+        return(
+            ggplot() +
+                annotate(
+                    "text",
+                    x = 1,
+                    y = 1,
+                    label = "No bias computable: all true_effects terms are missing"
+                ) +
+                theme_void()
+        )
     }
 
     # Task 21: Sort by x_var within each Method to prevent zigzag lines
@@ -206,55 +294,107 @@ plot_bias_sweep <- function(all_results, true_effects, x_var, facet_var = "Term"
 #' @param diagnostics list from calculate_ps_diagnostics
 #' @param type character, "love", "overlap", or "ess"
 #' @export
-plot_ps_diagnostics <- function(diagnostics, type = c("love", "overlap", "ess")) {
+plot_ps_diagnostics <- function(
+    diagnostics,
+    type = c("love", "overlap", "ess")
+) {
     type <- match.arg(type)
 
     if (is.null(diagnostics)) {
-        return(ggplot() +
-               annotate("text", x = 1, y = 1, label = "No diagnostics available to plot") +
-               theme_void())
+        return(
+            ggplot() +
+                annotate(
+                    "text",
+                    x = 1,
+                    y = 1,
+                    label = "No diagnostics available to plot"
+                ) +
+                theme_void()
+        )
     }
 
     if (type == "love") {
         if (is.null(diagnostics$SMD) || nrow(diagnostics$SMD) == 0) {
-            return(ggplot() +
-                   annotate("text", x = 1, y = 1, label = "No SMD data available") +
-                   theme_void())
+            return(
+                ggplot() +
+                    annotate(
+                        "text",
+                        x = 1,
+                        y = 1,
+                        label = "No SMD data available"
+                    ) +
+                    theme_void()
+            )
         }
         df_smd <- diagnostics$SMD %>%
-            tidyr::pivot_longer(cols = -Variable, names_to = "Method", values_to = "SMD")
+            tidyr::pivot_longer(
+                cols = -Variable,
+                names_to = "Method",
+                values_to = "SMD"
+            )
 
         ggplot(df_smd, aes(x = SMD, y = Variable, color = Method)) +
             geom_point() +
             geom_vline(xintercept = 0, linetype = "dashed") +
-            geom_vline(xintercept = c(-0.1, 0.1), linetype = "dotted", color = "red") +
+            geom_vline(
+                xintercept = c(-0.1, 0.1),
+                linetype = "dotted",
+                color = "red"
+            ) +
             scale_color_okabe_ito() +
             theme_minimal() +
             labs(title = "Love Plot: Covariate Balance (SMD)")
     } else if (type == "overlap") {
         if (is.null(diagnostics$Overlap) || nrow(diagnostics$Overlap) == 0) {
-            return(ggplot() +
-                   annotate("text", x = 1, y = 1, label = "No overlap data available") +
-                   theme_void())
+            return(
+                ggplot() +
+                    annotate(
+                        "text",
+                        x = 1,
+                        y = 1,
+                        label = "No overlap data available"
+                    ) +
+                    theme_void()
+            )
         }
-        
+
         # Task P2-11: Group variance check by Method
         var_by_method <- diagnostics$Overlap %>%
             dplyr::group_by(Method) %>%
             dplyr::summarize(v = stats::var(PS, na.rm = TRUE), .groups = "drop")
-            
-        const_methods <- var_by_method$Method[which(is.na(var_by_method$v) | var_by_method$v == 0)]
-        
-        p <- ggplot(diagnostics$Overlap, aes(x = PS, fill = factor(Compliant))) +
+
+        const_methods <- var_by_method$Method[which(
+            is.na(var_by_method$v) | var_by_method$v == 0
+        )]
+
+        p <- ggplot(
+            diagnostics$Overlap,
+            aes(x = PS, fill = factor(Compliant))
+        ) +
             facet_wrap(~Method, scales = "free_y") +
             scale_fill_okabe_ito() +
             theme_minimal() +
-            labs(title = "Propensity Score Overlap by Method", fill = overlap_group_label(diagnostics), x = "Propensity Score")
-            
-        if (nrow(diagnostics$Overlap %>% dplyr::filter(!Method %in% const_methods)) > 0) {
-            p <- p + geom_density(data = diagnostics$Overlap %>% dplyr::filter(!Method %in% const_methods), alpha = 0.5)
+            labs(
+                title = "Propensity Score Overlap by Method",
+                fill = overlap_group_label(diagnostics),
+                x = "Propensity Score"
+            )
+
+        if (
+            nrow(
+                diagnostics$Overlap %>%
+                    dplyr::filter(!Method %in% const_methods)
+            ) >
+                0
+        ) {
+            p <- p +
+                geom_density(
+                    data = diagnostics$Overlap %>%
+                        dplyr::filter(!Method %in% const_methods),
+                    alpha = 0.5
+                )
         }
-        
+
         if (length(const_methods) > 0) {
             # Task 23: Use distinct to avoid N overlapping vlines for constant-PS methods
             # Task 16c: Use color in geom_vline without adding a second discrete colour scale
@@ -263,17 +403,28 @@ plot_ps_diagnostics <- function(diagnostics, type = c("love", "overlap", "ess"))
             const_summary <- diagnostics$Overlap %>%
                 dplyr::filter(Method %in% const_methods) %>%
                 dplyr::distinct(Method, Compliant, PS)
-            p <- p + geom_vline(data = const_summary,
-                                aes(xintercept = PS, linetype = factor(Compliant)),
-                                color = "black", linewidth = 1) +
+            p <- p +
+                geom_vline(
+                    data = const_summary,
+                    aes(xintercept = PS, linetype = factor(Compliant)),
+                    color = "black",
+                    linewidth = 1
+                ) +
                 labs(linetype = overlap_group_label(diagnostics))
         }
         return(p)
     } else if (type == "ess") {
         if (is.null(diagnostics$ESS) || nrow(diagnostics$ESS) == 0) {
-            return(ggplot() +
-                   annotate("text", x = 1, y = 1, label = "No ESS data available") +
-                   theme_void())
+            return(
+                ggplot() +
+                    annotate(
+                        "text",
+                        x = 1,
+                        y = 1,
+                        label = "No ESS data available"
+                    ) +
+                    theme_void()
+            )
         }
         ggplot(diagnostics$ESS, aes(x = ESS, y = Method, fill = Method)) +
             geom_col() +
@@ -295,9 +446,16 @@ overlap_group_label <- function(diagnostics) {
 #' @export
 plot_calibration <- function(cal_data, title = "PS Model Calibration") {
     if (is.null(cal_data) || nrow(cal_data) == 0) {
-        return(ggplot() +
-               annotate("text", x = 1, y = 1, label = "No calibration data available to plot") +
-               theme_void())
+        return(
+            ggplot() +
+                annotate(
+                    "text",
+                    x = 1,
+                    y = 1,
+                    label = "No calibration data available to plot"
+                ) +
+                theme_void()
+        )
     }
     for (col in c("mean_pred", "observed_rate")) {
         if (!(col %in% names(cal_data))) {
@@ -305,7 +463,10 @@ plot_calibration <- function(cal_data, title = "PS Model Calibration") {
         }
         vals <- cal_data[[col]]
         if (any(vals < 0 | vals > 1, na.rm = TRUE)) {
-            warning(sprintf("Column '%s' has values outside [0, 1]; plot may be misleading.", col))
+            warning(sprintf(
+                "Column '%s' has values outside [0, 1]; plot may be misleading.",
+                col
+            ))
         }
     }
 
@@ -318,7 +479,11 @@ plot_calibration <- function(cal_data, title = "PS Model Calibration") {
         geom_abline(intercept = 0, slope = 1, linetype = "dashed") +
         coord_cartesian(xlim = c(0, 1), ylim = c(0, 1)) +
         theme_minimal() +
-        labs(title = title, x = "Mean Predicted PS", y = "Observed Compliance Rate")
+        labs(
+            title = title,
+            x = "Mean Predicted PS",
+            y = "Observed Compliance Rate"
+        )
 }
 
 #' Export figures to a directory
@@ -332,10 +497,20 @@ plot_calibration <- function(cal_data, title = "PS Model Calibration") {
 #' @param height numeric height (default 6)
 #' @return A tibble with columns Name, Path, and Status
 #' @export
-export_figures <- function(fig_list, names_list, dir = "figures", format = c("pdf", "png", "jpg", "jpeg", "svg"), dpi = 300, width = 8, height = 6) {
+export_figures <- function(
+    fig_list,
+    names_list,
+    dir = "figures",
+    format = c("pdf", "png", "jpg", "jpeg", "svg"),
+    dpi = 300,
+    width = 8,
+    height = 6
+) {
     format <- match.arg(format)
     # Task 36: Normalize "jpg" to "jpeg" for consistent ggsave behavior
-    if (format == "jpg") format <- "jpeg"
+    if (format == "jpg") {
+        format <- "jpeg"
+    }
     if (!is.numeric(dpi) || length(dpi) != 1 || dpi <= 0) {
         stop("dpi must be a single positive number.")
     }
@@ -351,7 +526,7 @@ export_figures <- function(fig_list, names_list, dir = "figures", format = c("pd
     if (length(fig_list) != length(names_list)) {
         stop("fig_list and names_list must have the same length.")
     }
-    
+
     # Initialize output data frame
     res_df <- data.frame(
         Name = character(0),
@@ -359,7 +534,7 @@ export_figures <- function(fig_list, names_list, dir = "figures", format = c("pd
         Status = character(0),
         stringsAsFactors = FALSE
     )
-    
+
     if (length(fig_list) == 0) {
         warning("fig_list is empty; nothing to export.")
         return(tibble::as_tibble(res_df))
@@ -373,18 +548,40 @@ export_figures <- function(fig_list, names_list, dir = "figures", format = c("pd
         fig <- fig_list[[i]]
         name <- names_list[[i]]
         path <- file.path(dir, paste0(name, ".", format))
-        
+
         status <- "success"
-        tryCatch({
-            ggplot2::ggsave(path, plot = fig, device = format, dpi = dpi, width = width, height = height)
-        }, error = function(e) {
-            status <<- "failed"
-            warning("Failed to save figure '", name, "' to '", path, "': ", e$message)
-        })
-        
-        data.frame(Name = name, Path = path, Status = status, stringsAsFactors = FALSE)
+        tryCatch(
+            {
+                ggplot2::ggsave(
+                    path,
+                    plot = fig,
+                    device = format,
+                    dpi = dpi,
+                    width = width,
+                    height = height
+                )
+            },
+            error = function(e) {
+                status <<- "failed"
+                warning(
+                    "Failed to save figure '",
+                    name,
+                    "' to '",
+                    path,
+                    "': ",
+                    e$message
+                )
+            }
+        )
+
+        data.frame(
+            Name = name,
+            Path = path,
+            Status = status,
+            stringsAsFactors = FALSE
+        )
     })
-    
+
     res_df <- do.call(rbind, results)
     return(tibble::as_tibble(res_df))
 }
@@ -397,7 +594,11 @@ export_figures <- function(fig_list, names_list, dir = "figures", format = c("pd
 #' @param type character, "love", "overlap", or "ess"
 #' @param ... other arguments passed to plot_ps_diagnostics
 #' @export
-plot.mlpscore_diagnostics <- function(x, type = c("love", "overlap", "ess"), ...) {
+plot.mlpscore_diagnostics <- function(
+    x,
+    type = c("love", "overlap", "ess"),
+    ...
+) {
     type <- match.arg(type)
     plot_ps_diagnostics(x, type = type, ...)
 }
@@ -420,26 +621,45 @@ plot.mlpscore_calibration <- function(x, title = "PS Model Calibration", ...) {
 #' @param facet_var variable to facet by
 #' @param ... other arguments passed to plot_bias_sweep
 #' @export
-plot.mlpscore_sweep <- function(x, true_effects = NULL, x_var = NULL, facet_var = "Term", ...) {
+plot.mlpscore_sweep <- function(
+    x,
+    true_effects = NULL,
+    x_var = NULL,
+    facet_var = "Term",
+    ...
+) {
     if (is.null(true_effects)) {
         true_effects <- attr(x, "true_effects")
         if (is.null(true_effects)) {
             # Task 35: If no true effects available, return annotated plot instead of zeroing
-            return(ggplot() +
-                   ggplot2::annotate("text", x = 0, y = 0,
-                                     label = "Truth unknown \u2014 bias cannot be computed",
-                                     color = "red", size = 5) +
-                   theme_void())
+            return(
+                ggplot() +
+                    ggplot2::annotate(
+                        "text",
+                        x = 0,
+                        y = 0,
+                        label = "Truth unknown \u2014 bias cannot be computed",
+                        color = "red",
+                        size = 5
+                    ) +
+                    theme_void()
+            )
         }
     }
-    
+
     if (is.null(x_var)) {
         if ("rho_uv" %in% names(x)) {
             x_var <- "rho_uv"
         } else if ("observed_adherence_rate" %in% names(x)) {
             x_var <- "observed_adherence_rate"
         } else {
-            excl <- c("Estimate", "StdError", "Statistic", "observed_adherence_rate", "rho_uv")
+            excl <- c(
+                "Estimate",
+                "StdError",
+                "Statistic",
+                "observed_adherence_rate",
+                "rho_uv"
+            )
             cand <- setdiff(names(x), excl)
             numeric_cols <- sapply(x[cand], is.numeric)
             if (any(numeric_cols)) {
@@ -449,8 +669,14 @@ plot.mlpscore_sweep <- function(x, true_effects = NULL, x_var = NULL, facet_var 
             }
         }
     }
-    
-    plot_bias_sweep(x, true_effects = true_effects, x_var = x_var, facet_var = facet_var, ...)
+
+    plot_bias_sweep(
+        x,
+        true_effects = true_effects,
+        x_var = x_var,
+        facet_var = facet_var,
+        ...
+    )
 }
 
 #' Plot Bias vs Confounding Strength at Patient Level
@@ -459,7 +685,13 @@ plot.mlpscore_sweep <- function(x, true_effects = NULL, x_var = NULL, facet_var 
 #' @param true_effects named vector of true effects
 #' @export
 plot_bias_vs_confounding_pt <- function(results_summary, true_effects) {
-    plot_bias_sweep_filtered(results_summary, true_effects, x_var = "rho_uv", level = "pt", suffix = "Pt Level")
+    plot_bias_sweep_filtered(
+        results_summary,
+        true_effects,
+        x_var = "rho_uv",
+        level = "pt",
+        suffix = "Pt Level"
+    )
 }
 
 #' Plot Bias vs Confounding Strength at Observation Level
@@ -468,7 +700,13 @@ plot_bias_vs_confounding_pt <- function(results_summary, true_effects) {
 #' @param true_effects named vector of true effects
 #' @export
 plot_bias_vs_confounding_obs <- function(results_summary, true_effects) {
-    plot_bias_sweep_filtered(results_summary, true_effects, x_var = "rho_uv", level = "obs", suffix = "Obs Level")
+    plot_bias_sweep_filtered(
+        results_summary,
+        true_effects,
+        x_var = "rho_uv",
+        level = "obs",
+        suffix = "Obs Level"
+    )
 }
 
 #' Plot Bias vs Observed Adherence Rate at Patient Level
@@ -477,7 +715,14 @@ plot_bias_vs_confounding_obs <- function(results_summary, true_effects) {
 #' @param true_effects named vector of true effects
 #' @export
 plot_bias_vs_adherence_pt <- function(results_summary, true_effects) {
-    plot_bias_sweep_filtered(results_summary, true_effects, x_var = "observed_adherence_rate", level = "pt", suffix = "Pt Level", x_lab = "Observed Adherence Rate")
+    plot_bias_sweep_filtered(
+        results_summary,
+        true_effects,
+        x_var = "observed_adherence_rate",
+        level = "pt",
+        suffix = "Pt Level",
+        x_lab = "Observed Adherence Rate"
+    )
 }
 
 #' Plot Bias vs Observed Adherence Rate at Observation Level
@@ -486,15 +731,33 @@ plot_bias_vs_adherence_pt <- function(results_summary, true_effects) {
 #' @param true_effects named vector of true effects
 #' @export
 plot_bias_vs_adherence_obs <- function(results_summary, true_effects) {
-    plot_bias_sweep_filtered(results_summary, true_effects, x_var = "observed_adherence_rate", level = "obs", suffix = "Obs Level", x_lab = "Observed Adherence Rate")
+    plot_bias_sweep_filtered(
+        results_summary,
+        true_effects,
+        x_var = "observed_adherence_rate",
+        level = "obs",
+        suffix = "Obs Level",
+        x_lab = "Observed Adherence Rate"
+    )
 }
 
-plot_bias_sweep_filtered <- function(results_summary, true_effects, x_var, level, suffix, x_lab = NULL) {
+plot_bias_sweep_filtered <- function(
+    results_summary,
+    true_effects,
+    x_var,
+    level,
+    suffix,
+    x_lab = NULL
+) {
     if ("Level" %in% names(results_summary)) {
         results_summary <- dplyr::filter(results_summary, Level == level)
     }
     p <- plot_bias_sweep(results_summary, true_effects, x_var = x_var)
-    nice_x <- if (!is.null(x_lab)) x_lab else gsub("_", " ", tools::toTitleCase(gsub("^observed_", "", x_var)))
+    nice_x <- if (!is.null(x_lab)) {
+        x_lab
+    } else {
+        gsub("_", " ", tools::toTitleCase(gsub("^observed_", "", x_var)))
+    }
     p + labs(title = paste0("Bias vs ", nice_x, " (", suffix, ")"), x = x_lab)
 }
 
@@ -503,11 +766,21 @@ plot_bias_sweep_filtered <- function(results_summary, true_effects, x_var, level
 #' @param cal_data data frame from get_calibration_data_multi
 #' @param title character title
 #' @export
-plot_calibration_multi <- function(cal_data, title = "PS Model Calibration by Method") {
+plot_calibration_multi <- function(
+    cal_data,
+    title = "PS Model Calibration by Method"
+) {
     if (is.null(cal_data) || nrow(cal_data) == 0) {
-        return(ggplot() +
-               annotate("text", x = 1, y = 1, label = "No calibration data available to plot") +
-               theme_void())
+        return(
+            ggplot() +
+                annotate(
+                    "text",
+                    x = 1,
+                    y = 1,
+                    label = "No calibration data available to plot"
+                ) +
+                theme_void()
+        )
     }
 
     # Task 22: Sort by mean_pred to prevent zigzag lines
@@ -520,7 +793,11 @@ plot_calibration_multi <- function(cal_data, title = "PS Model Calibration by Me
         facet_wrap(~Method) +
         scale_color_okabe_ito() +
         theme_minimal() +
-        labs(title = title, x = "Mean Predicted PS", y = "Observed Compliance Rate")
+        labs(
+            title = title,
+            x = "Mean Predicted PS",
+            y = "Observed Compliance Rate"
+        )
 }
 
 #' Plot method for mlpscore_calibration_multi
@@ -529,7 +806,11 @@ plot_calibration_multi <- function(cal_data, title = "PS Model Calibration by Me
 #' @param title character title for calibration plot
 #' @param ... other arguments passed to plot_calibration_multi
 #' @export
-plot.mlpscore_calibration_multi <- function(x, title = "PS Model Calibration by Method", ...) {
+plot.mlpscore_calibration_multi <- function(
+    x,
+    title = "PS Model Calibration by Method",
+    ...
+) {
     plot_calibration_multi(x, title = title, ...)
 }
 
@@ -541,34 +822,60 @@ plot.mlpscore_calibration_multi <- function(x, title = "PS Model Calibration by 
 make_all_figures <- function(all_results, true_effects) {
     res_pt <- all_results %>% dplyr::filter(Level == "pt")
     res_obs <- all_results %>% dplyr::filter(Level == "obs")
-    
+
     # Representative scenario for Fig 1-3: rho_uv = 0.5, adherence_intercept = 0
     # Task 5: Use near() for robust floating-point comparison
-    rep_res <- all_results %>% dplyr::filter(dplyr::near(rho_uv, 0.5, tol = 1e-3), dplyr::near(adherence_intercept, 0, tol = 1e-3))
+    rep_res <- all_results %>%
+        dplyr::filter(
+            dplyr::near(rho_uv, 0.5, tol = 1e-3),
+            dplyr::near(adherence_intercept, 0, tol = 1e-3)
+        )
     if (nrow(rep_res) == 0) {
         # Fallback to first scenario; notify user which scenario is used
         u_rho <- unique(all_results$rho_uv)
         u_int <- unique(all_results$adherence_intercept)
-        message("No scenario with rho_uv == 0.5 and adherence_intercept == 0 found. ",
-                "Falling back to rho_uv = ", u_rho[1], ", adherence_intercept = ", u_int[1], ".")
-        rep_res <- all_results %>% dplyr::filter(dplyr::near(rho_uv, u_rho[1]), dplyr::near(adherence_intercept, u_int[1]))
+        message(
+            "No scenario with rho_uv == 0.5 and adherence_intercept == 0 found. ",
+            "Falling back to rho_uv = ",
+            u_rho[1],
+            ", adherence_intercept = ",
+            u_int[1],
+            "."
+        )
+        rep_res <- all_results %>%
+            dplyr::filter(
+                dplyr::near(rho_uv, u_rho[1]),
+                dplyr::near(adherence_intercept, u_int[1])
+            )
     }
-    
+
     list(
         # Task 16d: Wrap each plot call so that empty-data fallbacks are visible to the user.
         fig1 = {
             d <- rep_res %>% dplyr::filter(Level == "pt")
-            if (nrow(d) == 0) message("make_all_figures: no pt-level data in representative scenario for fig1; returning placeholder.")
+            if (nrow(d) == 0) {
+                message(
+                    "make_all_figures: no pt-level data in representative scenario for fig1; returning placeholder."
+                )
+            }
             plot_itt_vs_ps_pt(d, true_effects)
         },
         fig2 = {
             d <- rep_res %>% dplyr::filter(Level == "pt")
-            if (nrow(d) == 0) message("make_all_figures: no pt-level data in representative scenario for fig2; returning placeholder.")
+            if (nrow(d) == 0) {
+                message(
+                    "make_all_figures: no pt-level data in representative scenario for fig2; returning placeholder."
+                )
+            }
             plot_pp_vs_ps_pt(d, true_effects)
         },
         fig3 = {
             d <- rep_res %>% dplyr::filter(Level == "obs")
-            if (nrow(d) == 0) message("make_all_figures: no obs-level data in representative scenario for fig3; returning placeholder.")
+            if (nrow(d) == 0) {
+                message(
+                    "make_all_figures: no obs-level data in representative scenario for fig3; returning placeholder."
+                )
+            }
             plot_pp_vs_ps_obs(d, true_effects)
         },
         fig4 = plot_bias_vs_confounding_pt(res_pt, true_effects),
@@ -576,14 +883,19 @@ make_all_figures <- function(all_results, true_effects) {
         fig6 = plot_bias_vs_adherence_pt(res_pt, true_effects),
         fig7 = plot_bias_vs_adherence_obs(res_obs, true_effects)
     )
-
 }
 
 #' Okabe-Ito Colorblind-Safe Palette Values
 #' @export
 okabe_ito_palette <- c(
-    "#E69F00", "#56B4E9", "#009E73", "#F0E442",
-    "#0072B2", "#D55E00", "#CC79A7", "#000000",
+    "#E69F00",
+    "#56B4E9",
+    "#009E73",
+    "#F0E442",
+    "#0072B2",
+    "#D55E00",
+    "#CC79A7",
+    "#000000",
     "#999999"
 )
 
@@ -600,7 +912,9 @@ scale_color_okabe_ito <- function(...) {
         } else if (n <= 20) {
             grDevices::colorRampPalette(okabe_ito_palette)(n)
         } else {
-            warning("More than 20 methods present; Okabe-Ito palette will recycle colors.")
+            warning(
+                "More than 20 methods present; Okabe-Ito palette will recycle colors."
+            )
             pal <- grDevices::colorRampPalette(okabe_ito_palette)(20)
             rep_len(pal, n)
         }
@@ -621,7 +935,9 @@ scale_fill_okabe_ito <- function(...) {
         } else if (n <= 20) {
             grDevices::colorRampPalette(okabe_ito_palette)(n)
         } else {
-            warning("More than 20 methods present; Okabe-Ito palette will recycle colors.")
+            warning(
+                "More than 20 methods present; Okabe-Ito palette will recycle colors."
+            )
             pal <- grDevices::colorRampPalette(okabe_ito_palette)(20)
             rep_len(pal, n)
         }
@@ -649,9 +965,12 @@ print.mlpscore_diagnostics <- function(x, ...) {
         cat("\nOverlap summary (PS range by method):\n")
         ov <- x$Overlap %>%
             dplyr::group_by(Method) %>%
-            dplyr::summarize(min = min(PS, na.rm = TRUE),
-                             max = max(PS, na.rm = TRUE),
-                             n = dplyr::n(), .groups = "drop")
+            dplyr::summarize(
+                min = min(PS, na.rm = TRUE),
+                max = max(PS, na.rm = TRUE),
+                n = dplyr::n(),
+                .groups = "drop"
+            )
         print(ov)
     }
     invisible(x)
@@ -707,60 +1026,100 @@ print.mlpscore_result <- function(x, ...) {
     validate_mlpscore_result(x)
     cat("MLPScore Result Object (data.frame subclass)\n")
     cat("=========================================\n")
-    cat(sprintf("Analysis level:      %s\n", attr(x, "weighting_level") %||% "unknown"))
-    cat(sprintf("Propensity target:   %s\n", attr(x, "ps_target") %||% "unknown"))
-    cat(sprintf("Estimand label:      %s\n", attr(x, "estimand_label") %||% "unknown"))
+    cat(sprintf(
+        "Analysis level:      %s\n",
+        attr(x, "weighting_level") %||% "unknown"
+    ))
+    cat(sprintf(
+        "Propensity target:   %s\n",
+        attr(x, "ps_target") %||% "unknown"
+    ))
+    cat(sprintf(
+        "Estimand label:      %s\n",
+        attr(x, "estimand_label") %||% "unknown"
+    ))
     cat(sprintf("Observations:        %d\n", nrow(x)))
-    
+
     clipping <- attr(x, "clipping_info")
     if (!is.null(clipping) && length(clipping) > 0) {
         cat("\nPropensity Score Clipping Rates:\n")
-        df_clip <- do.call(rbind, lapply(names(clipping), function(col) {
-            info <- clipping[[col]]
-            data.frame(
-                Method = col,
-                Clipped_Low = sprintf("%d (%.2f%%)", info$clipped_low, info$rate_low * 100),
-                Clipped_High = sprintf("%d (%.2f%%)", info$clipped_high, info$rate_high * 100),
-                stringsAsFactors = FALSE
-            )
-        }))
+        df_clip <- do.call(
+            rbind,
+            lapply(names(clipping), function(col) {
+                info <- clipping[[col]]
+                data.frame(
+                    Method = col,
+                    Clipped_Low = sprintf(
+                        "%d (%.2f%%)",
+                        info$clipped_low,
+                        info$rate_low * 100
+                    ),
+                    Clipped_High = sprintf(
+                        "%d (%.2f%%)",
+                        info$clipped_high,
+                        info$rate_high * 100
+                    ),
+                    stringsAsFactors = FALSE
+                )
+            })
+        )
         print(df_clip, row.names = FALSE)
     }
-    
+
     weight_cols <- grep("^w_", names(x), value = TRUE)
     if (length(weight_cols) > 0) {
         cat("\nWeight Distribution Diagnostics:\n")
-        df_w <- do.call(rbind, lapply(weight_cols, function(w) {
-            weights <- x[[w]]
-            weights <- weights[is.finite(weights)]
-            if (length(weights) == 0 || sum(weights) == 0) {
-                return(data.frame(Weight = w, Min = NA_real_, Max = NA_real_, Mean = NA_real_, ESS = NA_real_))
-            }
-            ess <- (sum(weights)^2) / sum(weights^2)
-            data.frame(
-                Weight = w,
-                Min = round(min(weights), 3),
-                Max = round(max(weights), 3),
-                Mean = round(mean(weights), 3),
-                ESS = round(ess, 1),
-                stringsAsFactors = FALSE
-            )
-        }))
+        df_w <- do.call(
+            rbind,
+            lapply(weight_cols, function(w) {
+                weights <- x[[w]]
+                weights <- weights[is.finite(weights)]
+                if (length(weights) == 0 || sum(weights) == 0) {
+                    return(data.frame(
+                        Weight = w,
+                        Min = NA_real_,
+                        Max = NA_real_,
+                        Mean = NA_real_,
+                        ESS = NA_real_
+                    ))
+                }
+                ess <- (sum(weights)^2) / sum(weights^2)
+                data.frame(
+                    Weight = w,
+                    Min = round(min(weights), 3),
+                    Max = round(max(weights), 3),
+                    Mean = round(mean(weights), 3),
+                    ESS = round(ess, 1),
+                    stringsAsFactors = FALSE
+                )
+            })
+        )
         print(df_w, row.names = FALSE)
     }
-    
+
     trimming <- attr(x, "trim_info")
     if (!is.null(trimming) && length(trimming) > 0) {
         cat("\nWeight Trimming / Truncation Rates:\n")
-        df_trim <- do.call(rbind, lapply(names(trimming), function(col) {
-            info <- trimming[[col]]
-            data.frame(
-                Weight = col,
-                Trimmed_Low = sprintf("%d (%.2f%%)", info$trimmed_low, info$rate_low * 100),
-                Trimmed_High = sprintf("%d (%.2f%%)", info$trimmed_high, info$rate_high * 100),
-                stringsAsFactors = FALSE
-            )
-        }))
+        df_trim <- do.call(
+            rbind,
+            lapply(names(trimming), function(col) {
+                info <- trimming[[col]]
+                data.frame(
+                    Weight = col,
+                    Trimmed_Low = sprintf(
+                        "%d (%.2f%%)",
+                        info$trimmed_low,
+                        info$rate_low * 100
+                    ),
+                    Trimmed_High = sprintf(
+                        "%d (%.2f%%)",
+                        info$trimmed_high,
+                        info$rate_high * 100
+                    ),
+                    stringsAsFactors = FALSE
+                )
+            })
+        )
         print(df_trim, row.names = FALSE)
     }
     invisible(x)
@@ -773,7 +1132,12 @@ print.mlpscore_result <- function(x, ...) {
 #' @param var_map list, a mapping of database columns (defaults to default_var_map())
 #' @param ... other arguments passed to plot_ps_diagnostics
 #' @export
-plot.mlpscore_result <- function(x, type = c("love", "overlap", "ess"), var_map = default_var_map(), ...) {
+plot.mlpscore_result <- function(
+    x,
+    type = c("love", "overlap", "ess"),
+    var_map = default_var_map(),
+    ...
+) {
     type <- match.arg(type)
     diags <- calculate_ps_diagnostics(x, var_map = var_map)
     plot_ps_diagnostics(diags, type = type, ...)
@@ -792,7 +1156,23 @@ plot.mlpscore_result <- function(x, type = c("love", "overlap", "ess"), var_map 
     out <- NextMethod("[")
     if (is.data.frame(out)) {
         class(out) <- c("mlpscore_result", class(out))
-        for (a in c("outcome_type", "true_effects", "weighting_level", "positivity_check", "degenerate_compliance", "clipping_info", "tuning_info", "trim_info", "ps_target", "estimand_label", "var_map", "ps_control", "compliance_threshold", "compliance_visits", "source_call")) {
+        for (a in c(
+            "outcome_type",
+            "true_effects",
+            "weighting_level",
+            "positivity_check",
+            "degenerate_compliance",
+            "clipping_info",
+            "tuning_info",
+            "trim_info",
+            "ps_target",
+            "estimand_label",
+            "var_map",
+            "ps_control",
+            "compliance_threshold",
+            "compliance_visits",
+            "source_call"
+        )) {
             if (!is.null(attrs[[a]])) {
                 attr(out, a) <- attrs[[a]]
             }
@@ -803,21 +1183,32 @@ plot.mlpscore_result <- function(x, type = c("love", "overlap", "ess"), var_map 
 }
 
 #' Create Love Plot for SMD Comparison
-#' 
+#'
 #' @param diagnostics Output from calculate_ps_diagnostics()
 #' @param threshold numeric, SMD threshold line (default 0.1)
 #' @param order character, how to order variables: "unweighted" or "max"
 #' @return ggplot object
 #' @export
-plot_love <- function(diagnostics, threshold = 0.1, order = c("unweighted", "max")) {
+plot_love <- function(
+    diagnostics,
+    threshold = 0.1,
+    order = c("unweighted", "max")
+) {
     order <- match.arg(order)
-    
+
     if (is.null(diagnostics$SMD) || nrow(diagnostics$SMD) == 0) {
-        return(ggplot2::ggplot() +
-               ggplot2::annotate("text", x = 1, y = 1, label = "No SMD data available") +
-               ggplot2::theme_void())
+        return(
+            ggplot2::ggplot() +
+                ggplot2::annotate(
+                    "text",
+                    x = 1,
+                    y = 1,
+                    label = "No SMD data available"
+                ) +
+                ggplot2::theme_void()
+        )
     }
-    
+
     smd_long <- diagnostics$SMD %>%
         tidyr::pivot_longer(
             cols = -.data$Variable,
@@ -825,11 +1216,14 @@ plot_love <- function(diagnostics, threshold = 0.1, order = c("unweighted", "max
             values_to = "SMD"
         ) %>%
         dplyr::mutate(
-            Method = ifelse(.data$Method == "Unweighted", "Unweighted", 
-                           gsub("^w_", "PS_", .data$Method)),
+            Method = ifelse(
+                .data$Method == "Unweighted",
+                "Unweighted",
+                gsub("^w_", "PS_", .data$Method)
+            ),
             abs_SMD = abs(.data$SMD)
         )
-    
+
     # Order variables by unweighted SMD or max SMD
     if (order == "unweighted") {
         var_order <- smd_long %>%
@@ -839,16 +1233,32 @@ plot_love <- function(diagnostics, threshold = 0.1, order = c("unweighted", "max
     } else {
         var_order <- smd_long %>%
             dplyr::group_by(.data$Variable) %>%
-            dplyr::summarize(max_smd = max(.data$abs_SMD, na.rm = TRUE), .groups = "drop") %>%
+            dplyr::summarize(
+                max_smd = max(.data$abs_SMD, na.rm = TRUE),
+                .groups = "drop"
+            ) %>%
             dplyr::arrange(dplyr::desc(.data$max_smd)) %>%
             dplyr::pull(.data$Variable)
     }
-    
+
     smd_long <- smd_long %>%
-        dplyr::mutate(Variable = factor(.data$Variable, levels = unique(var_order)))
-    
-    ggplot2::ggplot(smd_long, ggplot2::aes(x = .data$abs_SMD, y = .data$Variable, color = .data$Method)) +
-        ggplot2::geom_vline(xintercept = threshold, linetype = "dashed", alpha = 0.5) +
+        dplyr::mutate(
+            Variable = factor(.data$Variable, levels = unique(var_order))
+        )
+
+    ggplot2::ggplot(
+        smd_long,
+        ggplot2::aes(
+            x = .data$abs_SMD,
+            y = .data$Variable,
+            color = .data$Method
+        )
+    ) +
+        ggplot2::geom_vline(
+            xintercept = threshold,
+            linetype = "dashed",
+            alpha = 0.5
+        ) +
         ggplot2::geom_point(position = ggplot2::position_dodge(width = 0.5)) +
         ggplot2::geom_line(position = ggplot2::position_dodge(width = 0.5)) +
         ggplot2::labs(
@@ -863,27 +1273,37 @@ plot_love <- function(diagnostics, threshold = 0.1, order = c("unweighted", "max
 }
 
 #' Plot PS Distribution Overlap by Treatment/Compliance Group
-#' 
+#'
 #' @param diagnostics Output from calculate_ps_diagnostics()
 #' @param method character, which PS method to plot (optional)
 #' @return ggplot object
 #' @export
 plot_overlap <- function(diagnostics, method = NULL) {
     overlap_data <- diagnostics$Overlap
-    
+
     if (is.null(overlap_data) || nrow(overlap_data) == 0) {
-        return(ggplot2::ggplot() +
-               ggplot2::annotate("text", x = 1, y = 1, label = "No overlap data available") +
-               ggplot2::theme_void())
+        return(
+            ggplot2::ggplot() +
+                ggplot2::annotate(
+                    "text",
+                    x = 1,
+                    y = 1,
+                    label = "No overlap data available"
+                ) +
+                ggplot2::theme_void()
+        )
     }
-    
+
     if (!is.null(method)) {
         overlap_data <- dplyr::filter(overlap_data, Method == method)
     }
-    
-    ggplot2::ggplot(overlap_data, ggplot2::aes(x = PS, fill = factor(Compliant))) +
+
+    ggplot2::ggplot(
+        overlap_data,
+        ggplot2::aes(x = PS, fill = factor(Compliant))
+    ) +
         ggplot2::geom_histogram(position = "identity", alpha = 0.5, bins = 30) +
-        ggplot2::facet_wrap(~ Method, scales = "free_x") +
+        ggplot2::facet_wrap(~Method, scales = "free_x") +
         ggplot2::labs(
             x = "Propensity Score",
             y = "Count",

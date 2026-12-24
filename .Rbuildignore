@@ -28,3 +28,7 @@
 ^TODO\.md$
 ^data-raw$
 ^SEPARATION_NOTES\.md$
+^\.github$
+^README\.Rmd$
+^codecov\.yml$
+^[.]?air[.]toml$
