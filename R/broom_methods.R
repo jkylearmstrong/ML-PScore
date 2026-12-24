@@ -6,14 +6,28 @@ tidy.mlpscore_result <- function(x, ...) {
     methods <- unique(sub("^ps_|^w_", "", c(ps_cols, w_cols)))
     tibble::tibble(
         method = methods,
-        mean_ps = vapply(methods, function(m) mean(x[[paste0("ps_", m)]], na.rm = TRUE), numeric(1)),
-        mean_weight = vapply(methods, function(m) mean(x[[paste0("w_", m)]], na.rm = TRUE), numeric(1)),
-        ess = vapply(methods, function(m) {
-            w <- x[[paste0("w_", m)]]
-            w <- w[is.finite(w)]
-            if (length(w) == 0 || sum(w) == 0) return(NA_real_)
-            (sum(w)^2) / sum(w^2)
-        }, numeric(1)),
+        mean_ps = vapply(
+            methods,
+            function(m) mean(x[[paste0("ps_", m)]], na.rm = TRUE),
+            numeric(1)
+        ),
+        mean_weight = vapply(
+            methods,
+            function(m) mean(x[[paste0("w_", m)]], na.rm = TRUE),
+            numeric(1)
+        ),
+        ess = vapply(
+            methods,
+            function(m) {
+                w <- x[[paste0("w_", m)]]
+                w <- w[is.finite(w)]
+                if (length(w) == 0 || sum(w) == 0) {
+                    return(NA_real_)
+                }
+                (sum(w)^2) / sum(w^2)
+            },
+            numeric(1)
+        ),
         level = attr(x, "weighting_level"),
         estimand = attr(x, "estimand_label")
     )
@@ -26,7 +40,11 @@ glance.mlpscore_result <- function(x, ...) {
     max_clip <- if (length(clipping) == 0) {
         NA_real_
     } else {
-        max(vapply(clipping, function(info) max(info$rate_low %||% 0, info$rate_high %||% 0), numeric(1)))
+        max(vapply(
+            clipping,
+            function(info) max(info$rate_low %||% 0, info$rate_high %||% 0),
+            numeric(1)
+        ))
     }
     tibble::tibble(
         n_obs = nrow(x),

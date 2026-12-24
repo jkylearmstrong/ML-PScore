@@ -15,31 +15,61 @@ make_trial <- function(n = 200, levels = c("A", "B"), effect = 1, seed = 1) {
         dat <- data.frame(
             PatientID = rep(sprintf("P%04d", seq_len(n)), each = 3),
             VisitNumber = rep(1:3, n),
-            Treatment = factor(rep(levels[treated + 1], each = 3), levels = levels),
+            Treatment = factor(
+                rep(levels[treated + 1], each = 3),
+                levels = levels
+            ),
             X1 = rep(x1, each = 3),
             X2 = rep(x2, each = 3),
             Adherence = runif(3 * n, 0.55, 1)
         )
-        dat$Compliant <- factor(as.integer(dat$Adherence >= 0.8), levels = c(0, 1))
-        dat$Outcome <- effect * rep(treated, each = 3) + 2 * dat$X1^2 + dat$X1 +
-            rep(rnorm(n, sd = 0.5), each = 3) + rnorm(3 * n, sd = 0.5)
+        dat$Compliant <- factor(
+            as.integer(dat$Adherence >= 0.8),
+            levels = c(0, 1)
+        )
+        dat$Outcome <- effect *
+            rep(treated, each = 3) +
+            2 * dat$X1^2 +
+            dat$X1 +
+            rep(rnorm(n, sd = 0.5), each = 3) +
+            rnorm(3 * n, sd = 0.5)
         dat
     })
 }
 
-quiet_weights <- function(...) suppressWarnings(estimate_ps_and_weights(..., var_map = vm, control = ctl, seed = 1))
+quiet_weights <- function(...) {
+    suppressWarnings(estimate_ps_and_weights(
+        ...,
+        var_map = vm,
+        control = ctl,
+        seed = 1
+    ))
+}
 
 test_that("AIPW refuses adherence scores", {
     w <- quiet_weights(make_trial(60), level = "obs")
     pops <- get_comparison_populations(w, var_map = vm)
 
-    expect_error(fit_aipw(w, "ps_glm", var_map = vm), class = "mlpscore_error_aipw_ps_target")
     expect_error(
-        summarize_comparisons(w, pops, level = "obs", var_map = vm, estimate_aipw = TRUE),
+        fit_aipw(w, "ps_glm", var_map = vm),
         class = "mlpscore_error_aipw_ps_target"
     )
     expect_error(
-        run_per_protocol_analysis(make_trial(60), var_map = vm, estimate_aipw = TRUE),
+        summarize_comparisons(
+            w,
+            pops,
+            level = "obs",
+            var_map = vm,
+            estimate_aipw = TRUE
+        ),
+        class = "mlpscore_error_aipw_ps_target"
+    )
+    expect_error(
+        run_per_protocol_analysis(
+            make_trial(60),
+            var_map = vm,
+            estimate_aipw = TRUE
+        ),
         class = "mlpscore_error_aipw_ps_target"
     )
 })
@@ -56,18 +86,35 @@ test_that("treatment scores model the second factor level, whatever its name", {
 })
 
 test_that("AIPW does not depend on the names of the arms", {
-    est <- vapply(list(c("A", "B"), c("Placebo", "Drug")), function(lev) {
-        w <- quiet_weights(make_trial(400, levels = lev), level = "obs", ps_target = "treatment")
-        fit_aipw(w, "ps_glm", var_map = vm)$estimate
-    }, numeric(1))
+    est <- vapply(
+        list(c("A", "B"), c("Placebo", "Drug")),
+        function(lev) {
+            w <- quiet_weights(
+                make_trial(400, levels = lev),
+                level = "obs",
+                ps_target = "treatment"
+            )
+            fit_aipw(w, "ps_glm", var_map = vm)$estimate
+        },
+        numeric(1)
+    )
     expect_equal(est[1], est[2])
 })
 
 test_that("AIPW rows are labelled as the intent-to-treat cohort", {
     w <- quiet_weights(make_trial(60), level = "obs", ps_target = "treatment")
     pops <- get_comparison_populations(w, var_map = vm)
-    res <- suppressWarnings(summarize_comparisons(w, pops, level = "obs", var_map = vm, estimate_aipw = TRUE))
-    expect_setequal(res$Population[startsWith(res$Method, "AIPW_")], "Intent-to-treat cohort")
+    res <- suppressWarnings(summarize_comparisons(
+        w,
+        pops,
+        level = "obs",
+        var_map = vm,
+        estimate_aipw = TRUE
+    ))
+    expect_setequal(
+        res$Population[startsWith(res$Method, "AIPW_")],
+        "Intent-to-treat cohort"
+    )
 })
 
 test_that("patient-level weights and PP_pt agree on who is adherent", {
@@ -136,11 +183,16 @@ test_that("calibration and overlap follow the scores' target", {
 
 test_that("balance tables name the covariates and handle categories and gaps", {
     dat <- data.frame(
-        PatientID = 1:8, VisitNumber = 1, Treatment = rep(c("A", "B"), 4),
-        Compliant = factor(rep(0:1, each = 4)), Adherence = 1, Outcome = 0,
+        PatientID = 1:8,
+        VisitNumber = 1,
+        Treatment = rep(c("A", "B"), 4),
+        Compliant = factor(rep(0:1, each = 4)),
+        Adherence = 1,
+        Outcome = 0,
         X1 = c(1, 2, 3, NA, 2, 3, 4, 5),
         X2 = c("a", "a", "a", "b", "a", "b", "c", "c"),
-        ps_glm = 0.5, w_glm = c(1, 1, 1, 100, 1, 1, 1, 1)
+        ps_glm = 0.5,
+        w_glm = c(1, 1, 1, 100, 1, 1, 1, 1)
     )
     smd <- calculate_ps_diagnostics(dat, var_map = vm)$SMD
     expect_equal(smd$Variable, c("X1", "X2", "VisitNumber"))
@@ -149,11 +201,17 @@ test_that("balance tables name the covariates and handle categories and gaps", {
     expect_equal(smd$w_glm[1], 1.5 / sqrt((1 + 5 / 3) / 2))
 
     # The first category differs most: 3 of 4 against 1 of 4
-    p <- function(x) c(mean(x[1:4]), mean(x[5:8]), sqrt((var(x[1:4]) + var(x[5:8])) / 2))
-    by_level <- vapply(c("a", "b", "c"), function(l) {
-        s <- p(as.numeric(dat$X2 == l))
-        abs(s[2] - s[1]) / s[3]
-    }, numeric(1))
+    p <- function(x) {
+        c(mean(x[1:4]), mean(x[5:8]), sqrt((var(x[1:4]) + var(x[5:8])) / 2))
+    }
+    by_level <- vapply(
+        c("a", "b", "c"),
+        function(l) {
+            s <- p(as.numeric(dat$X2 == l))
+            abs(s[2] - s[1]) / s[3]
+        },
+        numeric(1)
+    )
     expect_equal(smd$Unweighted[2], max(by_level))
 })
 
@@ -161,7 +219,13 @@ test_that("missing covariates are reported and scored data can be scored again",
     dat <- make_trial(60)
     gaps <- dat
     gaps$X1[1:30] <- NA
-    msgs <- testthat::capture_warnings(estimate_ps_and_weights(gaps, level = "pt", var_map = vm, control = ctl, seed = 1))
+    msgs <- testthat::capture_warnings(estimate_ps_and_weights(
+        gaps,
+        level = "pt",
+        var_map = vm,
+        control = ctl,
+        seed = 1
+    ))
     expect_true(any(grepl("could not be estimated for", msgs)))
 
     for (level in c("pt", "obs")) {

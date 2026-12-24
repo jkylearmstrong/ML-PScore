@@ -10,10 +10,14 @@ weighted_variance <- function(x, w) {
     keep <- is.finite(x) & is.finite(w)
     x <- x[keep]
     w <- w[keep]
-    if (length(x) <= 1 || length(w) <= 1 || sum(w) <= 0) return(NA_real_)
+    if (length(x) <= 1 || length(w) <= 1 || sum(w) <= 0) {
+        return(NA_real_)
+    }
     m <- sum(w * x) / sum(w)
     denom <- sum(w) - sum(w^2) / sum(w)
-    if (!is.finite(denom) || denom <= 0) return(NA_real_)
+    if (!is.finite(denom) || denom <= 0) {
+        return(NA_real_)
+    }
     sum(w * (x - m)^2) / denom
 }
 
@@ -26,39 +30,58 @@ weighted_mean_finite <- function(x, w) {
 resolve_group_col <- function(weighted_data, var_map, ps_target = NULL) {
     trt_col <- var_map[["treatment"]] %||% "Treatment"
     comp_col <- var_map[["compliant"]] %||% "Compliant"
-    
+
     if (is.null(ps_target)) {
         ps_target <- attr(weighted_data, "ps_target") %||% "compliance"
     }
-    
+
     # Explicit priority: user can override via ps_target
-    if (identical(ps_target, "treatment") && trt_col %in% names(weighted_data)) {
+    if (
+        identical(ps_target, "treatment") && trt_col %in% names(weighted_data)
+    ) {
         return(trt_col)
     }
-    
+
     # Check compliance column has variation
     if (comp_col %in% names(weighted_data)) {
         comp_vals <- weighted_data[[comp_col]]
         comp_vals <- comp_vals[!is.na(comp_vals)]
-        if (length(unique(comp_vals)) >= 2 || !(trt_col %in% names(weighted_data))) {
+        if (
+            length(unique(comp_vals)) >= 2 ||
+                !(trt_col %in% names(weighted_data))
+        ) {
             return(comp_col)
         }
         # If it has < 2 levels AND trt_col is present, we fall back to trt_col
         rlang::warn(c(
             "Compliance column has < 2 levels; falling back to treatment.",
-            i = paste0("Unique values in '", comp_col, "': ", paste(unique(comp_vals), collapse = ", "))
+            i = paste0(
+                "Unique values in '",
+                comp_col,
+                "': ",
+                paste(unique(comp_vals), collapse = ", ")
+            )
         ))
         return(trt_col)
     }
-    
+
     if (trt_col %in% names(weighted_data)) {
         return(trt_col)
     }
-    
-    rlang::abort(c(
-        "Cannot determine grouping column.",
-        i = paste0("Provide either '", comp_col, "' or '", trt_col, "' in the data.")
-    ), class = "mlpscore_error_no_group_col")
+
+    rlang::abort(
+        c(
+            "Cannot determine grouping column.",
+            i = paste0(
+                "Provide either '",
+                comp_col,
+                "' or '",
+                trt_col,
+                "' in the data."
+            )
+        ),
+        class = "mlpscore_error_no_group_col"
+    )
 }
 
 #' Calculate PS diagnostics (SMD, ESS, Overlap)
@@ -82,12 +105,20 @@ resolve_group_col <- function(weighted_data, var_map, ps_target = NULL) {
 #'   estimated with \code{ps_target = "treatment"}.
 #' @references Lumley, T. (2004). Analysis of Complex Survey Samples. Journal of Statistical Software.
 #' @export
-calculate_ps_diagnostics <- function(weighted_data, var_map = default_var_map(), smd_categorical_method = c("max", "mean"), group_col = NULL, smd_denominator = c("pooled", "treated", "control")) {
+calculate_ps_diagnostics <- function(
+    weighted_data,
+    var_map = default_var_map(),
+    smd_categorical_method = c("max", "mean"),
+    group_col = NULL,
+    smd_denominator = c("pooled", "treated", "control")
+) {
     var_map <- validate_var_map(var_map)
     smd_categorical_method <- match.arg(smd_categorical_method)
     smd_denominator <- match.arg(smd_denominator)
     covars <- intersect(var_map$matching_features, names(weighted_data))
-    if (var_map$visit %in% names(weighted_data)) covars <- c(covars, var_map$visit)
+    if (var_map$visit %in% names(weighted_data)) {
+        covars <- c(covars, var_map$visit)
+    }
     compliant_col <- var_map[["compliant"]] %||% "Compliant"
     trt_col <- var_map[["treatment"]] %||% "Treatment"
 
@@ -102,7 +133,12 @@ calculate_ps_diagnostics <- function(weighted_data, var_map = default_var_map(),
 
     # Validate each weight column in the data
     for (w in weight_cols) {
-        validate_weights(weighted_data[[w]], context = paste0("Weight column '", w, "'"), allow_na = TRUE, allow_infinite = TRUE)
+        validate_weights(
+            weighted_data[[w]],
+            context = paste0("Weight column '", w, "'"),
+            allow_na = TRUE,
+            allow_infinite = TRUE
+        )
     }
 
     calc_smd <- function(df, weight_col = NULL) {
@@ -114,35 +150,50 @@ calculate_ps_diagnostics <- function(weighted_data, var_map = default_var_map(),
             return(res)
         }
         grp_indicator <- as.numeric(grp_vals == grp_lvls[2])
-        weights_all <- if (is.null(weight_col)) rep(1, nrow(df)) else df[[weight_col]]
+        weights_all <- if (is.null(weight_col)) {
+            rep(1, nrow(df))
+        } else {
+            df[[weight_col]]
+        }
         sapply(covars, function(v) {
             raw_col <- df[[v]]
             if (is.factor(raw_col) || is.character(raw_col)) {
                 lvls <- levels(factor(raw_col))
-                if (length(lvls) < 2) return(NA_real_)
+                if (length(lvls) < 2) {
+                    return(NA_real_)
+                }
                 # Two levels mirror each other; with more, every level counts
-                if (length(lvls) == 2) lvls <- lvls[2]
+                if (length(lvls) == 2) {
+                    lvls <- lvls[2]
+                }
                 smds <- sapply(lvls, function(lvl) {
                     x <- as.numeric(raw_col == lvl)
                     t1 <- x[grp_indicator == 1]
                     t0 <- x[grp_indicator == 0]
                     w1 <- weights_all[grp_indicator == 1]
                     w0 <- weights_all[grp_indicator == 0]
-                    if (length(t1) == 0 || length(t0) == 0) return(NA_real_)
+                    if (length(t1) == 0 || length(t0) == 0) {
+                        return(NA_real_)
+                    }
                     m1 <- weighted_mean_finite(t1, w1)
                     m0 <- weighted_mean_finite(t0, w0)
                     v1 <- weighted_variance(t1, w1)
                     v0 <- weighted_variance(t0, w0)
-                    denom <- switch(smd_denominator,
+                    denom <- switch(
+                        smd_denominator,
                         pooled = sqrt((v1 + v0) / 2),
                         treated = sqrt(v1),
                         control = sqrt(v0)
                     )
-                    if (!is.finite(denom) || denom == 0) return(NA_real_)
+                    if (!is.finite(denom) || denom == 0) {
+                        return(NA_real_)
+                    }
                     (m1 - m0) / denom
                 })
                 smds <- smds[is.finite(smds)]
-                if (length(smds) == 0) return(NA_real_)
+                if (length(smds) == 0) {
+                    return(NA_real_)
+                }
                 if (smd_categorical_method == "max") {
                     return(max(abs(smds)))
                 } else {
@@ -154,24 +205,34 @@ calculate_ps_diagnostics <- function(weighted_data, var_map = default_var_map(),
             t0 <- x[grp_indicator == 0]
             w1 <- weights_all[grp_indicator == 1]
             w0 <- weights_all[grp_indicator == 0]
-            if (length(t1) == 0 || length(t0) == 0) return(NA_real_)
+            if (length(t1) == 0 || length(t0) == 0) {
+                return(NA_real_)
+            }
             m1 <- weighted_mean_finite(t1, w1)
             m0 <- weighted_mean_finite(t0, w0)
             v1 <- weighted_variance(t1, w1)
             v0 <- weighted_variance(t0, w0)
-            denom <- switch(smd_denominator,
+            denom <- switch(
+                smd_denominator,
                 pooled = sqrt((v1 + v0) / 2),
                 treated = sqrt(v1),
                 control = sqrt(v0)
             )
-            if (!is.finite(denom) || denom == 0) return(NA_real_)
+            if (!is.finite(denom) || denom == 0) {
+                return(NA_real_)
+            }
             (m1 - m0) / denom
         })
     }
 
     # Use tidyverse/purrr to build the SMD list
-    methods_to_calc <- c(list(Unweighted = NULL), as.list(stats::setNames(weight_cols, weight_cols)))
-    smd_list <- purrr::map(methods_to_calc, function(w) unname(calc_smd(weighted_data, w)))
+    methods_to_calc <- c(
+        list(Unweighted = NULL),
+        as.list(stats::setNames(weight_cols, weight_cols))
+    )
+    smd_list <- purrr::map(methods_to_calc, function(w) {
+        unname(calc_smd(weighted_data, w))
+    })
     smd_df <- smd_list %>%
         dplyr::bind_cols() %>%
         dplyr::mutate(Variable = covars, .before = 1)
@@ -179,18 +240,37 @@ calculate_ps_diagnostics <- function(weighted_data, var_map = default_var_map(),
     ess_list <- purrr::map_dbl(weight_cols, function(w) {
         weights <- weighted_data[[w]]
         weights <- weights[is.finite(weights)]
-        if (length(weights) == 0 || sum(weights) == 0) return(0)
+        if (length(weights) == 0 || sum(weights) == 0) {
+            return(0)
+        }
         (sum(weights)^2) / sum(weights^2)
     })
     names(ess_list) <- weight_cols
-    ess_df <- data.frame(Method = names(ess_list), ESS = ess_list, Original_N = nrow(weighted_data))
+    ess_df <- data.frame(
+        Method = names(ess_list),
+        ESS = ess_list,
+        Original_N = nrow(weighted_data)
+    )
 
     ps_cols <- get_ps_cols(weighted_data)
     overlap_data <- weighted_data %>%
         dplyr::as_tibble() %>%
-        dplyr::select(Compliant = dplyr::all_of(group_col), dplyr::all_of(ps_cols)) %>%
-        tidyr::pivot_longer(cols = dplyr::all_of(ps_cols), names_to = "Method", values_to = "PS")
-    attr(overlap_data, "group_label") <- if (identical(group_col, compliant_col)) "Compliant" else group_col
+        dplyr::select(
+            Compliant = dplyr::all_of(group_col),
+            dplyr::all_of(ps_cols)
+        ) %>%
+        tidyr::pivot_longer(
+            cols = dplyr::all_of(ps_cols),
+            names_to = "Method",
+            values_to = "PS"
+        )
+    attr(overlap_data, "group_label") <- if (
+        identical(group_col, compliant_col)
+    ) {
+        "Compliant"
+    } else {
+        group_col
+    }
 
     res <- list(SMD = smd_df, ESS = ess_df, Overlap = overlap_data)
     class(res) <- c("mlpscore_diagnostics", class(res))
@@ -213,18 +293,46 @@ calculate_ps_diagnostics <- function(weighted_data, var_map = default_var_map(),
 #' dat <- data.frame(ps_glm = c(0.1, 0.5, 0.9), Treatment = factor(c("A", "A", "B")))
 #' check_positivity(dat, "ps_glm")
 #' @export
-check_positivity <- function(weighted_data, ps_col, trim_quantiles = c(0.01, 0.99), low_threshold = 0.05, high_threshold = 0.95, treatment_col = NULL, var_map = NULL) {
-    if (length(trim_quantiles) != 2 || trim_quantiles[1] >= trim_quantiles[2] || any(trim_quantiles < 0 | trim_quantiles > 1)) {
-        stop("trim_quantiles must be a length-2 numeric vector with 0 <= q[1] < q[2] <= 1.")
+check_positivity <- function(
+    weighted_data,
+    ps_col,
+    trim_quantiles = c(0.01, 0.99),
+    low_threshold = 0.05,
+    high_threshold = 0.95,
+    treatment_col = NULL,
+    var_map = NULL
+) {
+    if (
+        length(trim_quantiles) != 2 ||
+            trim_quantiles[1] >= trim_quantiles[2] ||
+            any(trim_quantiles < 0 | trim_quantiles > 1)
+    ) {
+        stop(
+            "trim_quantiles must be a length-2 numeric vector with 0 <= q[1] < q[2] <= 1."
+        )
     }
-    if (low_threshold >= high_threshold || low_threshold < 0 || high_threshold > 1) {
-        stop("low_threshold and high_threshold must satisfy 0 <= low_threshold < high_threshold <= 1.")
+    if (
+        low_threshold >= high_threshold ||
+            low_threshold < 0 ||
+            high_threshold > 1
+    ) {
+        stop(
+            "low_threshold and high_threshold must satisfy 0 <= low_threshold < high_threshold <= 1."
+        )
     }
     if (!(ps_col %in% names(weighted_data))) {
-        stop(sprintf("Column '%s' not found in weighted_data. Available columns: %s", ps_col, paste(names(weighted_data), collapse = ", ")))
+        stop(sprintf(
+            "Column '%s' not found in weighted_data. Available columns: %s",
+            ps_col,
+            paste(names(weighted_data), collapse = ", ")
+        ))
     }
     if (is.null(treatment_col)) {
-        treatment_col <- if (!is.null(var_map)) var_map$treatment else "Treatment"
+        treatment_col <- if (!is.null(var_map)) {
+            var_map$treatment
+        } else {
+            "Treatment"
+        }
     }
     ps_vals <- weighted_data[[ps_col]]
     by_arm <- list()
@@ -232,15 +340,44 @@ check_positivity <- function(weighted_data, ps_col, trim_quantiles = c(0.01, 0.9
         trt_vals <- as.character(weighted_data[[treatment_col]])
         for (arm in unique(stats::na.omit(trt_vals))) {
             arm_ps <- ps_vals[trt_vals == arm]
-            arm_rng <- if (all(is.na(arm_ps))) c(NA_real_, NA_real_) else range(arm_ps, na.rm = TRUE)
-            by_arm[[arm]] <- list(extreme_low = sum(arm_ps < low_threshold, na.rm = TRUE), extreme_high = sum(arm_ps > high_threshold, na.rm = TRUE), overlap_range = arm_rng)
+            arm_rng <- if (all(is.na(arm_ps))) {
+                c(NA_real_, NA_real_)
+            } else {
+                range(arm_ps, na.rm = TRUE)
+            }
+            by_arm[[arm]] <- list(
+                extreme_low = sum(arm_ps < low_threshold, na.rm = TRUE),
+                extreme_high = sum(arm_ps > high_threshold, na.rm = TRUE),
+                overlap_range = arm_rng
+            )
         }
     }
-    overall_range <- if (all(is.na(ps_vals))) c(NA_real_, NA_real_) else range(ps_vals, na.rm = TRUE)
-    quant_bounds <- if (all(is.na(ps_vals))) c(NA_real_, NA_real_) else quantile(ps_vals, trim_quantiles, na.rm = TRUE)
-    out <- list(extreme_low = sum(ps_vals < low_threshold, na.rm = TRUE), extreme_high = sum(ps_vals > high_threshold, na.rm = TRUE), overlap_range = overall_range, quantile_bounds = quant_bounds, by_treatment = by_arm, n_missing = sum(is.na(ps_vals)), n_total = length(ps_vals), valid = !all(is.na(ps_vals)))
+    overall_range <- if (all(is.na(ps_vals))) {
+        c(NA_real_, NA_real_)
+    } else {
+        range(ps_vals, na.rm = TRUE)
+    }
+    quant_bounds <- if (all(is.na(ps_vals))) {
+        c(NA_real_, NA_real_)
+    } else {
+        quantile(ps_vals, trim_quantiles, na.rm = TRUE)
+    }
+    out <- list(
+        extreme_low = sum(ps_vals < low_threshold, na.rm = TRUE),
+        extreme_high = sum(ps_vals > high_threshold, na.rm = TRUE),
+        overlap_range = overall_range,
+        quantile_bounds = quant_bounds,
+        by_treatment = by_arm,
+        n_missing = sum(is.na(ps_vals)),
+        n_total = length(ps_vals),
+        valid = !all(is.na(ps_vals))
+    )
     if (!out$valid) {
-        warning(sprintf("All %d values of '%s' are NA; positivity check is invalid.", out$n_total, ps_col))
+        warning(sprintf(
+            "All %d values of '%s' are NA; positivity check is invalid.",
+            out$n_total,
+            ps_col
+        ))
     }
     attr(out, "low_threshold") <- low_threshold
     attr(out, "high_threshold") <- high_threshold
@@ -257,20 +394,44 @@ print.mlpscore_positivity_check <- function(x, ...) {
     cat(sprintf("Valid check:        %s\n", x$valid))
     cat(sprintf("Total observations: %d\n", x$n_total))
     cat(sprintf("Missing values:     %d\n", x$n_missing))
-    cat(sprintf("Overall PS range:   [%.4f, %.4f]\n", x$overlap_range[1], x$overlap_range[2]))
-    cat(sprintf("Extreme low (< %.3f): %d (%.2f%%)\n", 
-                attr(x, "low_threshold") %||% 0.05, x$extreme_low, 100 * x$extreme_low / x$n_total))
-    cat(sprintf("Extreme high (> %.3f): %d (%.2f%%)\n", 
-                attr(x, "high_threshold") %||% 0.95, x$extreme_high, 100 * x$extreme_high / x$n_total))
-    
+    cat(sprintf(
+        "Overall PS range:   [%.4f, %.4f]\n",
+        x$overlap_range[1],
+        x$overlap_range[2]
+    ))
+    cat(sprintf(
+        "Extreme low (< %.3f): %d (%.2f%%)\n",
+        attr(x, "low_threshold") %||% 0.05,
+        x$extreme_low,
+        100 * x$extreme_low / x$n_total
+    ))
+    cat(sprintf(
+        "Extreme high (> %.3f): %d (%.2f%%)\n",
+        attr(x, "high_threshold") %||% 0.95,
+        x$extreme_high,
+        100 * x$extreme_high / x$n_total
+    ))
+
     if (length(x$by_treatment) > 0) {
         cat("\nBy Treatment Arm:\n")
         for (arm in names(x$by_treatment)) {
             arm_info <- x$by_treatment[[arm]]
             cat(sprintf("  - Arm %s:\n", arm))
-            cat(sprintf("    Range:              [%.4f, %.4f]\n", arm_info$overlap_range[1], arm_info$overlap_range[2]))
-            cat(sprintf("    Extreme low (< %.3f): %d\n", attr(x, "low_threshold") %||% 0.05, arm_info$extreme_low))
-            cat(sprintf("    Extreme high (> %.3f): %d\n", attr(x, "high_threshold") %||% 0.95, arm_info$extreme_high))
+            cat(sprintf(
+                "    Range:              [%.4f, %.4f]\n",
+                arm_info$overlap_range[1],
+                arm_info$overlap_range[2]
+            ))
+            cat(sprintf(
+                "    Extreme low (< %.3f): %d\n",
+                attr(x, "low_threshold") %||% 0.05,
+                arm_info$extreme_low
+            ))
+            cat(sprintf(
+                "    Extreme high (> %.3f): %d\n",
+                attr(x, "high_threshold") %||% 0.95,
+                arm_info$extreme_high
+            ))
         }
     }
     invisible(x)
@@ -287,7 +448,12 @@ print.mlpscore_positivity_check <- function(x, ...) {
 #'   the share of adherent rows or, when the scores were estimated with
 #'   \code{ps_target = "treatment"}, the share of rows in the second treatment arm.
 #' @export
-get_calibration_data <- function(weighted_data, ps_col, n_bins = 10, var_map = default_var_map()) {
+get_calibration_data <- function(
+    weighted_data,
+    ps_col,
+    n_bins = 10,
+    var_map = default_var_map()
+) {
     var_map <- validate_var_map(var_map)
     compliant_col <- var_map[["compliant"]] %||% "Compliant"
     trt_col <- var_map[["treatment"]] %||% "Treatment"
@@ -298,7 +464,12 @@ get_calibration_data <- function(weighted_data, ps_col, n_bins = 10, var_map = d
     is_trt_target <- identical(attr(weighted_data, "ps_target"), "treatment")
     target_col <- if (is_trt_target) trt_col else compliant_col
     if (!(target_col %in% names(weighted_data))) {
-        stop(if (is_trt_target) "Treatment" else "Compliance", " column '", target_col, "' not found in weighted_data.")
+        stop(
+            if (is_trt_target) "Treatment" else "Compliance",
+            " column '",
+            target_col,
+            "' not found in weighted_data."
+        )
     }
     y_vals <- if (is_trt_target) {
         treatment_indicator(weighted_data[[target_col]])
@@ -326,12 +497,21 @@ get_calibration_data <- function(weighted_data, ps_col, n_bins = 10, var_map = d
     if (n_unique_ps > 1 && n_bins >= n_unique_ps) {
         old_bins <- n_bins
         n_bins <- max(1, n_unique_ps - 1)
-        warning(sprintf("n_bins (%d) is >= number of unique PS values (%d). Dynamically reduced n_bins to %d to avoid empty/degenerate binning.", old_bins, n_unique_ps, n_bins))
+        warning(sprintf(
+            "n_bins (%d) is >= number of unique PS values (%d). Dynamically reduced n_bins to %d to avoid empty/degenerate binning.",
+            old_bins,
+            n_unique_ps,
+            n_bins
+        ))
     }
 
     if (any(ps_vals < 0 | ps_vals > 1, na.rm = TRUE)) {
         n_oob <- sum(ps_vals < 0 | ps_vals > 1, na.rm = TRUE)
-        warning(sprintf("PS column '%s' has %d values outside [0, 1]; clipped for binning.", ps_col, n_oob))
+        warning(sprintf(
+            "PS column '%s' has %d values outside [0, 1]; clipped for binning.",
+            ps_col,
+            n_oob
+        ))
         ps_vals <- pmax(0, pmin(1, ps_vals))
         weighted_data[[ps_col]] <- ps_vals
     }
@@ -342,12 +522,21 @@ get_calibration_data <- function(weighted_data, ps_col, n_bins = 10, var_map = d
     } else {
         brks <- seq(0, 1, length.out = n_bins + 1)
     }
-    bin_factor <- cut(ps_vals, breaks = brks, labels = FALSE, include.lowest = TRUE)
+    bin_factor <- cut(
+        ps_vals,
+        breaks = brks,
+        labels = FALSE,
+        include.lowest = TRUE
+    )
 
     res <- weighted_data %>%
         dplyr::mutate(bin = bin_factor, Compliant_num = !!y_vals) %>%
         dplyr::group_by(bin) %>%
-        dplyr::summarize(mean_pred = mean(!!rlang::sym(ps_col), na.rm = TRUE), observed_rate = mean(Compliant_num, na.rm = TRUE), .groups = "drop")
+        dplyr::summarize(
+            mean_pred = mean(!!rlang::sym(ps_col), na.rm = TRUE),
+            observed_rate = mean(Compliant_num, na.rm = TRUE),
+            .groups = "drop"
+        )
     max_bin <- max(c(n_bins, bin_factor), na.rm = TRUE)
     res <- dplyr::left_join(data.frame(bin = seq_len(max_bin)), res, by = "bin")
     class(res) <- c("mlpscore_calibration", class(res))
@@ -358,10 +547,19 @@ get_calibration_data <- function(weighted_data, ps_col, n_bins = 10, var_map = d
 
     cal_slope <- NA_real_
     cal_intercept <- NA_real_
-    if (length(unique(y_vals[!is.na(y_vals)])) == 2 && length(unique(logit_ps[!is.na(logit_ps)])) > 1) {
-        cal_fit <- tryCatch({
-            stats::glm(y_vals ~ logit_ps, family = stats::binomial(link = "logit"))
-        }, error = function(e) NULL)
+    if (
+        length(unique(y_vals[!is.na(y_vals)])) == 2 &&
+            length(unique(logit_ps[!is.na(logit_ps)])) > 1
+    ) {
+        cal_fit <- tryCatch(
+            {
+                stats::glm(
+                    y_vals ~ logit_ps,
+                    family = stats::binomial(link = "logit")
+                )
+            },
+            error = function(e) NULL
+        )
         if (!is.null(cal_fit)) {
             cal_intercept <- as.numeric(stats::coef(cal_fit)[1])
             cal_slope <- as.numeric(stats::coef(cal_fit)[2])
@@ -378,20 +576,31 @@ get_calibration_data <- function(weighted_data, ps_col, n_bins = 10, var_map = d
     roc_auc_val <- NA_real_
     if (sum(complete_idx) > 1 && length(unique(y_vals[complete_idx])) == 2) {
         ys_df <- data.frame(
-            truth    = factor(y_vals[complete_idx], levels = c(0, 1)),
-            .pred_1  = ps_clipped[complete_idx],
-            .pred_0  = 1 - ps_clipped[complete_idx],
+            truth = factor(y_vals[complete_idx], levels = c(0, 1)),
+            .pred_1 = ps_clipped[complete_idx],
+            .pred_0 = 1 - ps_clipped[complete_idx],
             stringsAsFactors = FALSE
         )
-        brier_score <- tryCatch({
-            yardstick::brier_class(ys_df, truth, `.pred_0`)$.estimate
-        }, error = function(e) NA_real_)
-        roc_auc_val <- tryCatch({
-            yardstick::roc_auc(ys_df, truth, `.pred_1`, event_level = "second")$.estimate
-        }, error = function(e) NA_real_)
+        brier_score <- tryCatch(
+            {
+                yardstick::brier_class(ys_df, truth, `.pred_0`)$.estimate
+            },
+            error = function(e) NA_real_
+        )
+        roc_auc_val <- tryCatch(
+            {
+                yardstick::roc_auc(
+                    ys_df,
+                    truth,
+                    `.pred_1`,
+                    event_level = "second"
+                )$.estimate
+            },
+            error = function(e) NA_real_
+        )
     }
     attr(res, "brier_score") <- brier_score
-    attr(res, "roc_auc")     <- roc_auc_val
+    attr(res, "roc_auc") <- roc_auc_val
 
     res
 }
@@ -405,7 +614,12 @@ get_calibration_data <- function(weighted_data, ps_col, n_bins = 10, var_map = d
 #'
 #' @return A data frame with predicted vs observed rates for each method
 #' @export
-get_calibration_data_multi <- function(weighted_data, ps_cols = NULL, n_bins = 10, var_map = default_var_map()) {
+get_calibration_data_multi <- function(
+    weighted_data,
+    ps_cols = NULL,
+    n_bins = 10,
+    var_map = default_var_map()
+) {
     var_map <- validate_var_map(var_map)
     if (is.null(ps_cols)) {
         ps_cols <- get_ps_cols(weighted_data)
@@ -413,14 +627,19 @@ get_calibration_data_multi <- function(weighted_data, ps_cols = NULL, n_bins = 1
     if (length(ps_cols) == 0) {
         stop("No PS columns found in weighted_data.")
     }
-    
+
     results <- lapply(ps_cols, function(col) {
-        cal <- get_calibration_data(weighted_data, ps_col = col, n_bins = n_bins, var_map = var_map)
+        cal <- get_calibration_data(
+            weighted_data,
+            ps_col = col,
+            n_bins = n_bins,
+            var_map = var_map
+        )
         class(cal) <- setdiff(class(cal), "mlpscore_calibration")
         cal$Method <- col
         cal
     })
-    
+
     res <- do.call(rbind, results)
     class(res) <- c("mlpscore_calibration_multi", class(res))
     res
@@ -438,7 +657,7 @@ get_calibration_data_multi <- function(weighted_data, ps_cols = NULL, n_bins = 1
 diagnose_weights <- function(weights, label = "weights") {
     # Validate weights first
     validate_weights(weights, context = label, allow_na = TRUE)
-    
+
     weights_clean <- weights[is.finite(weights) & !is.na(weights) & weights > 0]
     if (length(weights_clean) == 0) {
         return(tibble::tibble(
@@ -458,9 +677,9 @@ diagnose_weights <- function(weights, label = "weights") {
             pct_above_10 = NA_real_
         ))
     }
-    
+
     ess_val <- (sum(weights_clean)^2) / sum(weights_clean^2)
-    
+
     res <- tibble::tibble(
         method = label,
         n = length(weights_clean),
@@ -491,7 +710,12 @@ diagnose_weights <- function(weights, label = "weights") {
 #' @param allow_infinite logical, whether infinite values are allowed.
 #' @return The weights vector (invisibly) if valid.
 #' @export
-validate_weights <- function(weights, context = "weights", allow_na = FALSE, allow_infinite = FALSE) {
+validate_weights <- function(
+    weights,
+    context = "weights",
+    allow_na = FALSE,
+    allow_infinite = FALSE
+) {
     if (!is.numeric(weights)) {
         stop(paste0(context, " must be numeric"))
     }

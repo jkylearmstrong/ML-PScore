@@ -35,7 +35,12 @@ test_that("baseline pre_fix.rds has expected structure", {
 
     obj <- readRDS(baseline_path)
     expect_true(is.list(obj), info = "pre_fix.rds should be a named list")
-    expected_names <- c("weighted_data", "populations", "summary_df", "performance_metrics")
+    expected_names <- c(
+        "weighted_data",
+        "populations",
+        "summary_df",
+        "performance_metrics"
+    )
     for (nm in expected_names) {
         expect_true(
             nm %in% names(obj),
