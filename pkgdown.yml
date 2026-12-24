@@ -1,0 +1,12 @@
+pandoc: 3.8.3
+pkgdown: 2.2.1
+pkgdown_sha: ~
+articles:
+  mlpscore-tutorial: mlpscore-tutorial.html
+  vignette-1-trial-analysis: vignette-1-trial-analysis.html
+  vignette-2-corr-simulation: vignette-2-corr-simulation.html
+  vignette-3-pipeline-wrapper: vignette-3-pipeline-wrapper.html
+last_built: 2026-12-24T08:42Z
+urls:
+  reference: https://jkylearmstrong.github.io/ML-PScore/reference
+  article: https://jkylearmstrong.github.io/ML-PScore/articles
